@@ -9,12 +9,20 @@ import IgnoredShortcutRow from "./components/IgnoredShortcutRow.vue";
 import ManualIgnoredAppRow from "./components/ManualIgnoredAppRow.vue";
 import MissingAppRow from "./components/MissingAppRow.vue";
 import RecentChangeRow from "./components/RecentChangeRow.vue";
+import RowHeader from "./components/RowHeader.vue";
 import AppSidebar from "./components/AppSidebar.vue";
 import AppToast from "./components/AppToast.vue";
 import RowContextMenu from "./components/RowContextMenu.vue";
 import ScanProgressCard from "./components/ScanProgressCard.vue";
 import SettingsPage from "./components/SettingsPage.vue";
 import { filterApps, matchesSearch, type SourceFilter } from "./lib/app-filter";
+import {
+  APP_SORT_LABELS,
+  cycleAppSort,
+  sortAppEntries,
+  type AppSortKey,
+  type AppSortState,
+} from "./lib/app-sort";
 import { sortGroups } from "./lib/group-order";
 import { filterIgnoredItems, groupIgnoredItems, IGNORE_REASON_LABELS } from "./lib/ignored-groups";
 import { appNoteKey, shortcutNoteKey } from "./lib/note-keys";
@@ -65,6 +73,10 @@ const manualOpen = ref(false);
 /** 启动默认停在近期变化：最新鲜的入口；未分组等栏由侧栏切换 */
 const scope = ref<AppScope>({ kind: "recent" });
 const sourceFilter = ref<SourceFilter>("all");
+/** 列排序：null 即原序（收录顺序）；切栏重置，不持久化 */
+const appSort = ref<AppSortState | null>(null);
+/** 排序变更的单次播报；初始为空，避免加载即播报 */
+const sortAnnouncement = ref("");
 const missingSourceFilter = ref<SourceFilter>("all");
 const includeIgnored = ref(false);
 const search = ref("");
@@ -292,13 +304,18 @@ watch(
   },
 );
 
+/** 渲染管线：过滤 → 列排序（稳定）；原序 = 收录顺序（db rowid） */
 const filteredApps = computed(() =>
-  filterApps(
-    apps.value,
-    scope.value,
-    search.value,
+  sortAppEntries(
+    filterApps(
+      apps.value,
+      scope.value,
+      search.value,
+      (app) => appNote(app.id),
+      scope.value.kind === "ungrouped" ? sourceFilter.value : "all",
+    ),
+    appSort.value,
     (app) => appNote(app.id),
-    scope.value.kind === "ungrouped" ? sourceFilter.value : "all",
   ),
 );
 
@@ -580,10 +597,33 @@ function selectScope(next: AppScope): void {
   sourceFilter.value = "all";
   missingSourceFilter.value = "all";
   recentKindFilter.value = "all";
+  appSort.value = null;
+  sortAnnouncement.value = "";
   clearSelection();
   clearMissingSelection();
   if (next.kind === "settings") void loadIconSettings();
 }
+
+/** 表头三态循环 + 一次性播报；焦点留在被点击的表头按钮 */
+function onSortChange(key: AppSortKey): void {
+  appSort.value = cycleAppSort(appSort.value, key);
+  sortAnnouncement.value = appSort.value
+    ? `已按${APP_SORT_LABELS[key]}${appSort.value.dir === "asc" ? "升序" : "降序"}排序`
+    : "已恢复原序";
+}
+
+/** invoker commands 接线（sortable-table 指南）；兜底 click 监听在 RowHeader 内注册 */
+function onSortCommand(event: CommandEvent): void {
+  if (event.command !== "--sort") return;
+  onSortChange((event.source as HTMLElement).dataset.sort as AppSortKey);
+}
+
+const appListCaption = computed(() => {
+  if (scope.value.kind === "group") {
+    return `分组「${groupName(scope.value.groupId)}」的列表`;
+  }
+  return scope.value.kind === "all" ? "全部应用列表" : "未分组列表";
+});
 
 function ensureTargetGroup(): void {
   if (!targetGroupId.value || !groups.value.some((group) => group.id === targetGroupId.value)) {
@@ -1292,21 +1332,33 @@ onBeforeUnmount(() => {
                 @toggle="manualOpen = !manualOpen"
               >
                 <div class="flex flex-col">
-                  <AppRow
-                    v-for="app in manualIgnoredMatches"
-                    :key="app.id"
-                    variant="flat"
-                    :app="app"
-                    :selected="false"
-                    :dragging="dragIds.includes(app.id)"
-                    :note="appNote(app.id)"
-                    :group-names="groupNamesOf(app)"
-                    @run="launch(app)"
-                    @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                    @dragstart="onManualDragStart(app, $event)"
-                    @dragend="onDragEnd"
-                    @save-note="saveAppNote(app.id, $event)"
-                  >
+                  <table class="w-full border-separate border-spacing-0 text-sm">
+                    <caption class="sr-only">手动忽略</caption>
+                    <colgroup>
+                      <col class="w-7" />
+                      <col class="w-11" />
+                      <col class="w-60" />
+                      <col />
+                      <col class="w-27" />
+                      <col />
+                      <col />
+                    </colgroup>
+                    <tbody>
+                      <AppRow
+                        v-for="app in manualIgnoredMatches"
+                        :key="app.id"
+                        variant="flat"
+                        :app="app"
+                        :selected="false"
+                        :dragging="dragIds.includes(app.id)"
+                        :note="appNote(app.id)"
+                        :group-names="groupNamesOf(app)"
+                        @run="launch(app)"
+                        @contextmenu="openRowMenu($event, appMenuSpec(app))"
+                        @dragstart="onManualDragStart(app, $event)"
+                        @dragend="onDragEnd"
+                        @save-note="saveAppNote(app.id, $event)"
+                      >
                     <template #actions>
                       <button
                         type="button"
@@ -1317,7 +1369,9 @@ onBeforeUnmount(() => {
                         取消忽略
                       </button>
                     </template>
-                  </AppRow>
+                      </AppRow>
+                    </tbody>
+                  </table>
                 </div>
               </AccordionSection>
               <AccordionSection
@@ -1334,17 +1388,31 @@ onBeforeUnmount(() => {
                 >
                   这些快捷方式指向已收录的应用，可直接删除
                 </p>
-                <IgnoredShortcutRow
-                  v-for="item in group.items"
-                  :key="item.launchPath"
-                  :item="item"
-                  :note="shortcutNote(item.launchPath)"
-                  :meta-label="item.keptAs ? `已收录为「${item.keptAs}」` : undefined"
-                  :meta-title="item.keptAs ? `已收录为「${item.keptAs}」` : undefined"
-                  @save-note="saveShortcutNote(item.launchPath, $event)"
-                  @run="runShortcut(item)"
-                  @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
-                />
+                <table class="w-full border-separate border-spacing-0 text-sm">
+                  <caption class="sr-only">{{ group.label }}</caption>
+                  <colgroup>
+                    <col class="w-7" />
+                    <col class="w-11" />
+                    <col class="w-60" />
+                    <col />
+                    <col class="w-27" />
+                    <col />
+                    <col />
+                  </colgroup>
+                  <tbody>
+                    <IgnoredShortcutRow
+                      v-for="item in group.items"
+                      :key="item.launchPath"
+                      :item="item"
+                      :note="shortcutNote(item.launchPath)"
+                      :meta-label="item.keptAs ? `已收录为「${item.keptAs}」` : undefined"
+                      :meta-title="item.keptAs ? `已收录为「${item.keptAs}」` : undefined"
+                      @save-note="saveShortcutNote(item.launchPath, $event)"
+                      @run="runShortcut(item)"
+                      @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
+                    />
+                  </tbody>
+                </table>
               </AccordionSection>
             </div>
             <div v-else class="flex h-full items-center justify-center text-sm text-slate-500">
@@ -1387,8 +1455,19 @@ onBeforeUnmount(() => {
                 <div class="px-3 pb-1.5 text-xs text-slate-500">
                   新增 {{ recentFiltered.added.length }}
                 </div>
-                <div class="flex flex-col gap-1.5">
-                  <AppRow
+                <table class="w-full border-separate border-spacing-y-1.5 text-sm">
+                  <caption class="sr-only">近期变化 · 新增</caption>
+                  <colgroup>
+                    <col class="w-7" />
+                    <col class="w-11" />
+                    <col class="w-60" />
+                    <col />
+                    <col class="w-27" />
+                    <col />
+                    <col />
+                  </colgroup>
+                  <tbody>
+                    <AppRow
                     v-for="app in recentFiltered.added"
                     :key="app.id"
                     :app="app"
@@ -1415,36 +1494,61 @@ onBeforeUnmount(() => {
                       </button>
                     </template>
                   </AppRow>
-                </div>
+                  </tbody>
+                </table>
               </section>
               <section v-if="recentFiltered.restored.length > 0" data-testid="recent-restored">
                 <div class="px-3 pb-1.5 text-xs text-slate-500">
                   恢复 {{ recentFiltered.restored.length }}
                 </div>
-                <div class="flex flex-col gap-1.5">
-                  <RecentChangeRow
-                    v-for="app in recentFiltered.restored"
-                    :key="app.id"
-                    :app="app"
-                    kind="restored"
-                    @run="launch(app)"
-                    @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                  />
-                </div>
+                <table class="w-full border-separate border-spacing-y-1.5 text-sm">
+                  <caption class="sr-only">近期变化 · 恢复</caption>
+                  <colgroup>
+                    <col class="w-7" />
+                    <col class="w-11" />
+                    <col class="w-60" />
+                    <col />
+                    <col class="w-27" />
+                    <col />
+                    <col />
+                  </colgroup>
+                  <tbody>
+                    <RecentChangeRow
+                      v-for="app in recentFiltered.restored"
+                      :key="app.id"
+                      :app="app"
+                      kind="restored"
+                      @run="launch(app)"
+                      @contextmenu="openRowMenu($event, appMenuSpec(app))"
+                    />
+                  </tbody>
+                </table>
               </section>
               <section v-if="recentFiltered.missing.length > 0" data-testid="recent-missing">
                 <div class="px-3 pb-1.5 text-xs text-slate-500">
                   缺失 {{ recentFiltered.missing.length }}
                 </div>
-                <div class="flex flex-col gap-1.5">
-                  <RecentChangeRow
-                    v-for="app in recentFiltered.missing"
-                    :key="app.id"
-                    :app="app"
-                    kind="missing"
-                    @remove="requestDeleteMissingApps([app.id], app.name)"
-                  />
-                </div>
+                <table class="w-full border-separate border-spacing-y-1.5 text-sm">
+                  <caption class="sr-only">近期变化 · 缺失</caption>
+                  <colgroup>
+                    <col class="w-7" />
+                    <col class="w-11" />
+                    <col class="w-60" />
+                    <col />
+                    <col class="w-27" />
+                    <col />
+                    <col />
+                  </colgroup>
+                  <tbody>
+                    <RecentChangeRow
+                      v-for="app in recentFiltered.missing"
+                      :key="app.id"
+                      :app="app"
+                      kind="missing"
+                      @remove="requestDeleteMissingApps([app.id], app.name)"
+                    />
+                  </tbody>
+                </table>
               </section>
             </div>
             <div v-else class="flex h-full items-center justify-center text-sm text-slate-500">
@@ -1453,66 +1557,96 @@ onBeforeUnmount(() => {
           </div>
 
           <template v-else>
-            <div
+            <p role="status" class="sr-only">{{ sortAnnouncement }}</p>
+            <table
               v-if="filteredApps.length > 0"
+              id="app-table"
               data-testid="app-list"
-              class="flex flex-col gap-1.5 pt-5"
+              class="mt-5 w-full border-separate border-spacing-y-1.5 text-sm"
+              @command="onSortCommand"
               @click.self="clearSelection"
             >
-              <AppRow
-                v-for="app in filteredApps"
-                :key="app.id"
-                :app="app"
-                :selected="selected.has(app.id)"
-                :dragging="dragIds.includes(app.id)"
-                :note="appNote(app.id)"
-                :group-names="groupNamesOf(app)"
-                @select="onSelect(app, $event)"
-                @toggle="toggleSelect(app)"
-                @run="launch(app)"
-                @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                @dragstart="onDragStart(app, $event)"
-                @dragend="onDragEnd"
-                @save-note="saveAppNote(app.id, $event)"
-              >
-                <template #actions>
-                  <button
-                    type="button"
-                    class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-slate-200"
-                    :aria-label="`手动忽略「${app.name}」`"
-                    @click.stop="manualIgnore(app)"
-                  >
-                    忽略
-                  </button>
-                </template>
-              </AppRow>
-            </div>
+              <caption class="sr-only">{{ appListCaption }}</caption>
+              <colgroup>
+                <col class="w-7" />
+                <col class="w-11" />
+                <col class="w-60" />
+                <col />
+                <col class="w-27" />
+                <col />
+                <col />
+              </colgroup>
+              <RowHeader :sort="appSort" @sort-change="onSortChange" />
+              <tbody>
+                <AppRow
+                  v-for="app in filteredApps"
+                  :key="app.id"
+                  :app="app"
+                  :selected="selected.has(app.id)"
+                  :dragging="dragIds.includes(app.id)"
+                  :note="appNote(app.id)"
+                  :group-names="groupNamesOf(app)"
+                  @select="onSelect(app, $event)"
+                  @toggle="toggleSelect(app)"
+                  @run="launch(app)"
+                  @contextmenu="openRowMenu($event, appMenuSpec(app))"
+                  @dragstart="onDragStart(app, $event)"
+                  @dragend="onDragEnd"
+                  @save-note="saveAppNote(app.id, $event)"
+                >
+                  <template #actions>
+                    <button
+                      type="button"
+                      class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-slate-200"
+                      :aria-label="`手动忽略「${app.name}」`"
+                      @click.stop="manualIgnore(app)"
+                    >
+                      忽略
+                    </button>
+                  </template>
+                </AppRow>
+              </tbody>
+            </table>
             <section
               v-if="allIgnoredTotal > 0"
               data-testid="all-ignored"
               class="mt-5 overflow-hidden rounded-xl border border-white/10"
             >
               <div class="px-3 py-2 text-xs text-slate-500">已忽略项</div>
-              <ManualIgnoredAppRow
-                v-for="app in manualIgnoredMatches"
-                :key="app.id"
-                :app="app"
-                :note="appNote(app.id)"
-                @save-note="saveAppNote(app.id, $event)"
-                @run="launch(app)"
-                @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                @restore="restoreManual(app)"
-              />
-              <IgnoredShortcutRow
-                v-for="item in ignoredMatches"
-                :key="item.launchPath"
-                :item="item"
-                :note="shortcutNote(item.launchPath)"
-                :meta-label="reasonLabel(item.reason)"
-                @save-note="saveShortcutNote(item.launchPath, $event)"
-                @run="runShortcut(item)"
-                @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
-              />
+              <table class="w-full border-separate border-spacing-0 text-sm">
+                <caption class="sr-only">已忽略项列表</caption>
+                <colgroup>
+                  <col class="w-7" />
+                  <col class="w-11" />
+                  <col class="w-60" />
+                  <col />
+                  <col class="w-27" />
+                  <col />
+                  <col />
+                </colgroup>
+                <tbody>
+                  <ManualIgnoredAppRow
+                    v-for="app in manualIgnoredMatches"
+                    :key="app.id"
+                    :app="app"
+                    :note="appNote(app.id)"
+                    @save-note="saveAppNote(app.id, $event)"
+                    @run="launch(app)"
+                    @contextmenu="openRowMenu($event, appMenuSpec(app))"
+                    @restore="restoreManual(app)"
+                  />
+                  <IgnoredShortcutRow
+                    v-for="item in ignoredMatches"
+                    :key="item.launchPath"
+                    :item="item"
+                    :note="shortcutNote(item.launchPath)"
+                    :meta-label="reasonLabel(item.reason)"
+                    @save-note="saveShortcutNote(item.launchPath, $event)"
+                    @run="runShortcut(item)"
+                    @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
+                  />
+                </tbody>
+              </table>
             </section>
             <div
               v-if="filteredApps.length === 0 && allIgnoredTotal === 0"

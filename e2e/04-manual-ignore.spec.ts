@@ -4,7 +4,7 @@ test("手动忽略持久化，拖入分组后自动恢复", async ({ slot }) => 
   const { page } = slot;
   /* 默认栏是近期变化，先切到未分组 */
   await page.getByRole("button", { name: "未分组", exact: true }).click();
-  await expect(page.getByRole("button", { name: "测试应用", exact: true })).toBeVisible();
+  await expect(page.getByRole("row", { name: "测试应用", exact: true })).toBeVisible();
 
   /* 准备一个分组，供手动忽略项拖入 */
   await page.getByRole("button", { name: "新建分组", exact: true }).click();
@@ -60,7 +60,7 @@ test("手动忽略持久化，拖入分组后自动恢复", async ({ slot }) => 
   await expect(restoreButton).toHaveCount(0);
 
   await restarted.getByRole("button", { name: "全部应用", exact: true }).click();
-  const restoredCard = restarted.getByRole("button", { name: "测试应用", exact: true });
+  const restoredCard = restarted.getByRole("row", { name: "测试应用", exact: true });
   await expect(restoredCard).toBeVisible();
   await expect(restoredCard).toContainText("测试组");
 });

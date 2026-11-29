@@ -29,11 +29,11 @@ const apps = [app("1", "看图王"), app("2", "VLC", ["media"]), app("3", "记�
 const noteOf = (entry: AppEntry) => (entry.id === "1" ? "截图与标注" : undefined);
 
 describe("filterApps", () => {
-  it("全部应用栏按名称排序", () => {
+  it("全部应用栏保持传入顺序（收录顺序），不在过滤层排序", () => {
     expect(filterApps(apps, { kind: "all" }, "").map((item) => item.name)).toEqual([
-      "记事本",
       "看图王",
       "VLC",
+      "记事本",
     ]);
   });
 

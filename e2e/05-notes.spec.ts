@@ -4,7 +4,7 @@ test("应用与已忽略行备注持久化并参与搜索", async ({ slot }) => 
   const { page } = slot;
   /* 默认栏是近期变化，先切到未分组 */
   await page.getByRole("button", { name: "未分组", exact: true }).click();
-  const appRow = page.getByRole("button", { name: "测试应用", exact: true });
+  const appRow = page.getByRole("row", { name: "测试应用", exact: true });
   await expect(appRow).toBeVisible();
 
   await appRow.hover();

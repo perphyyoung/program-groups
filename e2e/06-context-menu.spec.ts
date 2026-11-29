@@ -5,7 +5,7 @@ test("应用行右键菜单提供启动与两项路径定位", async ({ slot }) 
   const { page } = slot;
   /* 默认栏是近期变化，先切到未分组 */
   await page.getByRole("button", { name: "未分组", exact: true }).click();
-  const appRow = page.getByRole("button", { name: "测试应用", exact: true });
+  const appRow = page.getByRole("row", { name: "测试应用", exact: true });
   await expect(appRow).toBeVisible();
 
   await appRow.click({ button: "right" });
@@ -81,7 +81,7 @@ test("备注输入框内右键不弹出行菜单", async ({ slot }) => {
   const { page } = slot;
   /* 默认栏是近期变化，先切到未分组 */
   await page.getByRole("button", { name: "未分组", exact: true }).click();
-  const appRow = page.getByRole("button", { name: "测试应用", exact: true });
+  const appRow = page.getByRole("row", { name: "测试应用", exact: true });
   await expect(appRow).toBeVisible();
   await appRow.hover();
   await page.getByRole("button", { name: "添加「测试应用」的备注", exact: true }).click();

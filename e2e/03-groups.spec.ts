@@ -20,7 +20,7 @@ test("新建分组自动聚焦并保留当前栏，多组归属重启后保留",
   const { page } = slot;
   /* 默认栏是近期变化，先切到未分组 */
   await page.getByRole("button", { name: "未分组", exact: true }).click();
-  const appCard = page.getByRole("button", { name: "测试应用", exact: true });
+  const appCard = page.getByRole("row", { name: "测试应用", exact: true });
   await expect(appCard).toBeVisible();
 
   await page.getByRole("button", { name: "新建分组", exact: true }).click();
@@ -60,7 +60,7 @@ test("新建分组自动聚焦并保留当前栏，多组归属重启后保留",
   const allNav = restarted.getByRole("button", { name: "全部应用", exact: true });
   await expect(allNav).toBeVisible();
   await allNav.click();
-  const restoredCard = restarted.getByRole("button", { name: "测试应用", exact: true });
+  const restoredCard = restarted.getByRole("row", { name: "测试应用", exact: true });
   await expect(restoredCard).toBeVisible();
   await expect(restarted.getByRole("button", { name: "测试组", exact: true })).toContainText("1");
   await expect(restarted.getByRole("button", { name: "常用", exact: true })).toContainText("1");
@@ -80,7 +80,7 @@ test("分组重命名与删除：行内校验、影响说明与焦点返回", as
   await expect(page.getByRole("button", { name: "整理组", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "全部应用", exact: true }).click();
-  const appCard = page.getByRole("button", { name: "测试应用", exact: true });
+  const appCard = page.getByRole("row", { name: "测试应用", exact: true });
   await appCard.click();
   await page.getByLabel("选择分组").selectOption({ label: "整理组" });
   await page.getByRole("button", { name: "加入", exact: true }).click();

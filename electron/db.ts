@@ -270,7 +270,8 @@ function toGroup(row: GroupDbRow): GroupRow {
 export function listActiveApps(): AppRecord[] {
   const rows = requireDb()
     .prepare(
-      "SELECT * FROM apps WHERE status = 'active' AND entry_type = 'app' ORDER BY name COLLATE NOCASE",
+      // rowid = 首次插入顺序，即收录顺序；列表「原序」以此为基础，列排序在渲染层叠加
+      "SELECT * FROM apps WHERE status = 'active' AND entry_type = 'app' ORDER BY rowid",
     )
     .all() as unknown as AppDbRow[];
   return rows.map(toApp);

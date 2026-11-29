@@ -1,7 +1,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test as base, expect, type ElectronApplication, type Page } from "@playwright/test";
-import { NOTEPAD_PATH, createShortcut, launchApp, makeWorkdir } from "./e2e-helper";
+import { createFakeExe, createShortcut, launchApp, makeWorkdir } from "./e2e-helper";
 import { log } from "./e2e-logger";
 
 export interface AppSlot {
@@ -12,6 +12,8 @@ export interface AppSlot {
   appData: string;
   /** 扫描 fixture 的开始菜单目录 */
   scanDir: string;
+  /** fixture 快捷方式指向的 fake exe；用例重建「测试应用」快捷方式必须用它，否则 exe 变了 id 也变 */
+  fixtureExe: string;
   /** 关掉当前实例、用同一数据目录与扫描目录重启，用于验证启动回填 */
   relaunch(): Promise<void>;
 }
@@ -33,10 +35,11 @@ async function createSlot(workerIndex: number, seq: number): Promise<AppSlot> {
   const scanDir = join(workdir, "scan");
   await mkdir(appData, { recursive: true });
 
-  /* 固定的开始菜单 fixture：一个正常应用、一个帮助入口、一个重复快捷方式 */
-  createShortcut(scanDir, "测试应用", NOTEPAD_PATH);
-  createShortcut(scanDir, "测试应用 帮助", NOTEPAD_PATH);
-  createShortcut(scanDir, "测试应用 副本", NOTEPAD_PATH);
+  /* 固定的开始菜单 fixture：一个正常应用、一个帮助入口、一个重复快捷方式，指向同一个 fake exe */
+  const fixtureExe = createFakeExe(join(workdir, "fixture-apps"), "fake-1");
+  createShortcut(scanDir, "测试应用", fixtureExe);
+  createShortcut(scanDir, "测试应用 帮助", fixtureExe);
+  createShortcut(scanDir, "测试应用 副本", fixtureExe);
 
   const { app, page } = await launchApp(appData, scanDir);
 
@@ -46,6 +49,7 @@ async function createSlot(workerIndex: number, seq: number): Promise<AppSlot> {
     base: workdir,
     appData,
     scanDir,
+    fixtureExe,
     async relaunch() {
       await this.app.close().catch(() => undefined);
       const next = await launchApp(this.appData, this.scanDir);

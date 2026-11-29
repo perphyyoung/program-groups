@@ -2,33 +2,34 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createShortcut, launchApp, NOTEPAD_PATH, refreshLibrary } from "./e2e-helper";
+import { createFakeShortcuts, launchApp } from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
-/* 固定路径跨用例共享（retry 可能换 worker，模块变量不可靠；zip 落磁盘传递）：
+/* 固定路径跨用例共享（用例间经磁盘传递，不依赖模块变量）：
    base/work 为每条用例的实例工作区，base/backup 存导出的 zip */
 const base = join(tmpdir(), "pg-backup-e2e");
 const backupDir = join(base, "backup");
 const zipPath = join(backupDir, "pg-backup-e2e.zip");
 
-function resetWorkDir(): { appData: string; scanDir: string } {
+function resetWorkDir(): { appData: string; scanDir: string; appsDir: string } {
   const work = join(base, "work");
   rmSync(work, { recursive: true, force: true });
   const appData = join(work, "appdata");
   const scanDir = join(work, "scan");
   mkdirSync(appData, { recursive: true });
   mkdirSync(scanDir, { recursive: true });
-  return { appData, scanDir };
+  return { appData, scanDir, appsDir: join(work, "apps") };
 }
 
 test("导出：设置页导出备份 zip", async () => {
-  const { appData, scanDir } = resetWorkDir();
-  createShortcut(scanDir, "备份应用", NOTEPAD_PATH);
+  const { appData, scanDir, appsDir } = resetWorkDir();
+  createFakeShortcuts(scanDir, appsDir, ["备份应用"]);
   mkdirSync(backupDir, { recursive: true });
 
   const { app, page } = await launchApp(appData, scanDir, [], { PG_BACKUP_DIR: backupDir });
   try {
-    await refreshLibrary(page);
+    /* 等启动扫描完成即可（导出与扫描互斥），不再额外点一次刷新 */
+    await expect(page.getByText(/^扫描完成：/u)).toBeVisible();
     await page.getByRole("button", { name: "新建分组", exact: true }).click();
     await page.getByLabel("分组名", { exact: true }).fill("备份组");
     await page.getByRole("button", { name: "创建分组", exact: true }).click();
@@ -38,7 +39,7 @@ test("导出：设置页导出备份 zip", async () => {
     await page.getByRole("button", { name: "导出备份", exact: true }).click();
     await expect(page.getByText("备份已导出", { exact: true })).toBeVisible();
 
-    await expect.poll(() => existsSync(zipPath)).toBe(true);
+    await expect.poll(() => existsSync(zipPath), { timeout: 2_000 }).toBe(true);
     /* ZIP 文件头为 PK */
     expect(readFileSync(zipPath).subarray(0, 2).toString("latin1")).toBe("PK");
   } finally {
@@ -55,8 +56,8 @@ test("导入：覆盖分组数据并恢复", async () => {
   db.exec("DELETE FROM groups");
   db.close();
 
-  const { appData, scanDir } = resetWorkDir();
-  createShortcut(scanDir, "备份应用", NOTEPAD_PATH);
+  const { appData, scanDir, appsDir } = resetWorkDir();
+  createFakeShortcuts(scanDir, appsDir, ["备份应用"]);
   const { app, page } = await launchApp(appData, scanDir, [], { PG_BACKUP_DIR: backupDir });
   try {
     await expect(page.getByRole("button", { name: "备份组", exact: true })).toHaveCount(0);

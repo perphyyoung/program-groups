@@ -94,3 +94,34 @@ select selectedcontent {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* 列排序表头（RowHeader）：显隐与转向由 th[aria-sort] 驱动，不经 JS class（sortable-table 指南） */
+thead th > button svg {
+  opacity: 0;
+  transition:
+    transform 150ms,
+    opacity 150ms;
+}
+
+thead th[aria-sort] > button svg {
+  opacity: 1;
+}
+
+thead th[aria-sort="descending"] > button svg {
+  transform: rotate(180deg);
+}
+
+thead th[aria-sort] > button {
+  color: var(--color-slate-200);
+}
+
+/* 可排序列内边距由按钮提供，非排序列保持一致（sortable-table 指南） */
+thead th:has(> button) {
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  thead th > button svg {
+    transition: none;
+  }
+}

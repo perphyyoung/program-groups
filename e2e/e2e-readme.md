@@ -13,9 +13,10 @@
 | `07-settings.spec.ts`       | 设置页图标缓存增量更新与全量重建             |
 | `08-green-soft.spec.ts`     | 绿色软件目录、全部 exe、手动忽略、green 图标 |
 | `09-source-filter.spec.ts`  | 未分组栏按来源筛选、计数与重置               |
-| `10-missing.spec.ts`        | 缺失应用列表、来源筛选、逐个 / 勾选批量删除  |
+| `10-missing.spec.ts`        | 缺失应用：列表与来源筛选 / 逐个与批量删除    |
 | `11-recent-changes.spec.ts` | 近期变化栏：新增 / 恢复 / 缺失、天数窗口     |
 | `12-backup.spec.ts`         | 全量备份：设置页导出 / 导入恢复              |
+| `13-column-sort.spec.ts`    | 列排序：名称三态循环、收录日期、备注         |
 
 ## 01-app-shell.spec.ts
 
@@ -123,15 +124,10 @@
 
 ## 10-missing.spec.ts
 
-验证缺失应用：
+验证缺失应用。两条用例经 `launchMissingFixture` 独立自建自清（4 worker 并发下单用例全链路压不过 10s，按 10s 规则拆分）：
 
-- 删除快捷方式后刷新，侧栏「缺失应用」出现数量
-- 列表显示名称、来源与 exe 路径
-- 来源筛选显示 `全部 / start / green` 计数；切到 green 只显示对应缺失项
-- 筛选后全选只选当前结果；删除统一走底部「删除所选」
-- 逐个删除确认框默认聚焦取消；取消保留
-- 清空列表用全选 + 删除所选后的确认框
-- 删除后空态「没有缺失应用」
+- 列表与筛选：3 start + 1 green 应用删源转 missing；列表显示名称 / 来源 / exe 路径；来源筛选 `全部 4 / start 3 / green 1`，切 green 只剩缺失绿
+- 删除流程：逐个删除确认框默认聚焦取消、取消保留；确认后移除；全选 + 底部「删除所选」走确认框（含「不会删除磁盘文件」），删完空态「没有缺失应用」
 
 ## 11-recent-changes.spec.ts
 
@@ -148,11 +144,19 @@
 
 ## 12-backup.spec.ts
 
-验证设置页全量备份。两个用例同文件顺序执行，经固定路径 `base/backup/pg-backup-e2e.zip` 共享导出产物（retry 换 worker 时模块变量不可靠，用磁盘传递）：
+验证设置页全量备份。两个用例同文件顺序执行，经固定路径 `base/backup/pg-backup-e2e.zip` 共享导出产物（用例间经磁盘传递，不依赖模块变量）：
 
 - 导出：`PG_BACKUP_DIR` 直通（不弹对话框）落 ZIP，文件头为 `PK`；导出前建分组供恢复断言
 - 导入：SQL 删分组破坏现状 → 启动确认分组消失 → 直通选 ZIP → 确认弹窗列出备份统计、默认聚焦取消 → 确认后分组恢复；「备份已导入」提示会被导入后自动扫描的完成提示覆盖，不断言该提示
 - e2e 直通约定：设 `PG_BACKUP_DIR` 时导出固定写 `pg-backup-e2e.zip`、导入固定读该文件，不弹对话框
+
+## 13-column-sort.spec.ts
+
+验证普通应用行列表的日期列与列排序。用例开头 `clearActiveApps`（删快捷方式 + 刷新，全部转 missing）清掉同 worker 上一用例的活跃应用，行序断言才确定；造应用用 `createFakeShortcuts`（批量一次 PowerShell，单发逐条会吃掉 10s 预算）：
+
+- 名称表头三态循环：升序 → 降序 → 回原序；`aria-sort` 只在当前列，回原序后消失；原序 = 收录顺序（rowid），与名称序刻意不同（创建顺序打乱）；fixture 应用用 `slot.fixtureExe` 原位恢复（rowid 不变）
+- 收录日期：SQL seed 不同 `first_seen_at`（需关实例改库重启）后按日期升降序；行内日期列显示 YYYY-MM-DD
+- 备注：行内「＋ 备注」加两条备注后按备注升降序，空备注按空串参与（升序在前）
 
 ## 约定
 
@@ -160,12 +164,14 @@
 - 启动耗时不计入用例 timeout（slot fixture 自带 15s 预算）
 - 需要「关闭再打开」时用 `slot.relaunch()`，不要自己 launch；重启后通过 `slot.page` 取新页面
 - 数据建在 `slot.base` 下，随实例销毁自动清理，用例结束不需要手动 rm
-- 固定扫描 fixture 在 `fixtures.ts` 里创建：`测试应用`、`测试应用 帮助`、`测试应用 副本`，均指向 `notepad.exe`
+- 固定扫描 fixture 在 `fixtures.ts` 里创建：`测试应用`、`测试应用 帮助`、`测试应用 副本`，均指向 slot 的 fake exe（`slot.fixtureExe`）
+- 应用目标 exe 一律用 `createFakeExe` 生成的空文件（`fake-1.exe` / `fake-n.exe`）：e2e 不运行 exe，扫描只校验存在与 `.exe` 后缀；本机 System32 的 exe 不保证存在，不能当 fixture
 - 用例内追加快捷方式用 `createShortcut(slot.scanDir, ...)`，再点「刷新」即可，不需要重启
 - 用例标题与结果由 fixtures 自动写入 `pg.log`（`▶` / `✓ 通过` / `✗`）
-- 共用函数在 `e2e-helper.ts`（`e2eEnv` / `makeWorkdir` / `createShortcut` / `launchApp` / `refreshLibrary`），日志在 `e2e-logger.ts`
+- 共用函数在 `e2e-helper.ts`（`e2eEnv` / `makeWorkdir` / `createFakeExe` / `createShortcut` / `createFakeShortcuts` / `clearActiveApps` / `launchApp` / `refreshLibrary`），日志在 `e2e-logger.ts`
 - e2e 固定注入 `PG_STORE_JSON=[]`，不扫描本机真实 Store，避免环境差异；注入格式含 `Name` / `AppID` / `SignatureKind`，Store 签名进应用，其他进已忽略
 - 绿色软件目录用 `PG_GREEN_DIRS`（分号分隔）在启动时写入 `meta.green_dirs`，运行期统一读数据库，不读取本机真实路径
+- 应用行定位器用 `getByRole("row", { name: "应用名" })`（行为可交互表格行，无 button 角色）；动作按钮（启动 / 删除 / 表头排序等）仍是 button；缺失应用栏为自有结构，不受此约定影响
 - 用例覆盖范围变化后，同步更新本文件对应章节
 - 失败排查先读 `test-results/<用例>/error-context.md` 页面快照与 `pg.log` 打点
 - 需要交互式定位时：后台跑 `pnpm e2e <文件> --debug=cli`，按输出里的会话名 `playwright-cli attach <session>` 接管页面，边操作边把生成的定位器抄回用例；排查完停掉后台进程

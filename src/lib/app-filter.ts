@@ -30,7 +30,7 @@ export function inScope(app: AppEntry, scope: AppScope): boolean {
   return true;
 }
 
-/** 当前栏 + 搜索，可选按来源过滤；渲染层只使用这一套过滤口径 */
+/** 当前栏 + 搜索，可选按来源过滤；保持传入顺序（收录顺序），列排序由 sortAppEntries 叠加 */
 export function filterApps(
   apps: AppEntry[],
   scope: AppScope,
@@ -38,12 +38,10 @@ export function filterApps(
   noteOf?: (app: AppEntry) => string | undefined,
   source: SourceFilter = "all",
 ): AppEntry[] {
-  return apps
-    .filter(
-      (app) =>
-        (source === "all" || app.source === source) &&
-        inScope(app, scope) &&
-        matchesSearch(app, keyword, noteOf),
-    )
-    .toSorted((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+  return apps.filter(
+    (app) =>
+      (source === "all" || app.source === source) &&
+      inScope(app, scope) &&
+      matchesSearch(app, keyword, noteOf),
+  );
 }

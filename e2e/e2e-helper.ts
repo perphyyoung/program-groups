@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +9,19 @@ import {
   type ElectronApplication,
   type Page,
 } from "@playwright/test";
-/** 测试目标 exe：Windows 自带记事本，稳定存在 */
-export const NOTEPAD_PATH = join(process.env["WINDIR"] ?? "C:\\Windows", "System32", "notepad.exe");
+
+/**
+ * 测试目标 exe 一律用生成的空文件（fake-1.exe / fake-n.exe）：
+ * e2e 不运行 exe，扫描只校验存在与 .exe 后缀；本机 System32 的 exe 不保证存在
+ * （如 explorer.exe），不能当 fixture。
+ */
+export function createFakeExe(dir: string, name: string): string {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `${name}.exe`);
+  writeFileSync(path, "");
+  return path;
+}
+
 /** 复制当前环境变量，并剔除会让应用走 dev 模式的变量 */
 export function e2eEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
@@ -53,6 +64,25 @@ export function createShortcuts(
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
   });
+}
+
+/**
+ * 批量造普通应用：每个 name 生成一个独立 fake exe（appsDir/fake-N.exe，路径不同 id 才不同）
+ * 与对应 .lnk；lnk 用一次 PowerShell 调用创建，单发逐条会吃掉用例 10s 预算。
+ */
+export function createFakeShortcuts(scanDir: string, appsDir: string, names: string[]): void {
+  createShortcuts(
+    scanDir,
+    names.map((name, index) => ({ name, target: createFakeExe(appsDir, `fake-${index + 1}`) })),
+  );
+}
+
+/** 清空扫描目录里的全部快捷方式并刷新：存量应用转入 missing，用例从空列表开始（同 worker 复用 slot 时幂等） */
+export async function clearActiveApps(page: Page, scanDir: string): Promise<void> {
+  for (const file of readdirSync(scanDir)) {
+    if (file.endsWith(".lnk")) rmSync(join(scanDir, file));
+  }
+  await refreshLibrary(page);
 }
 
 export interface LaunchedApp {

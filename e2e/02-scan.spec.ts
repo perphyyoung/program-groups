@@ -8,7 +8,7 @@ test("扫描应用、已忽略与重复快捷方式", async ({ slot }) => {
   /* 默认栏是近期变化，先切到未分组 */
   await page.getByRole("button", { name: "未分组", exact: true }).click();
 
-  const appCard = page.getByRole("button", { name: "测试应用", exact: true });
+  const appCard = page.getByRole("row", { name: "测试应用", exact: true });
   await expect(appCard).toBeVisible();
   /* 只有 start 一个来源时不显示来源筛选 */
   await expect(page.getByRole("group", { name: "按来源筛选", exact: true })).toHaveCount(0);

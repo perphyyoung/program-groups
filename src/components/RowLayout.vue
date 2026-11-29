@@ -15,12 +15,32 @@ const emit = defineEmits<{
   contextmenu: [request: RowContextRequest];
 }>();
 
-const surface = computed(() => {
-  if (props.dragging) return "border-indigo-400/40 bg-indigo-500/5 opacity-40";
-  if (props.selected) return "border-indigo-400/80 bg-indigo-500/10";
-  if (props.variant === "flat") return "border-white/5 hover:bg-white/[0.03]";
-  return "border-white/5 bg-white/[0.03] hover:border-white/15 hover:bg-white/[0.06]";
+/** 行背景放 tr，透过透明 td 呈现；卡片描边由各 td 按位置拼装 */
+const rowSurface = computed(() => {
+  if (props.dragging) return "opacity-40";
+  if (props.variant === "flat") return "hover:bg-white/[0.03]";
+  if (props.selected) return "bg-indigo-500/10";
+  return "bg-white/[0.03] hover:bg-white/[0.06]";
 });
+
+const borderColor = computed(() => {
+  if (props.dragging) return "border-indigo-400/40";
+  if (props.selected) return "border-indigo-400/80";
+  return "border-white/5 hover:border-white/15";
+});
+
+/** card = 圆角描边框；flat = 仅上分隔线 */
+function cellClass(position: "first" | "mid" | "last"): string {
+  const color = borderColor.value;
+  if (props.variant === "flat") return `border-t ${color}`;
+  const edges =
+    position === "first"
+      ? "border-l border-y rounded-l-lg"
+      : position === "last"
+        ? "border-r border-y rounded-r-lg"
+        : "border-y";
+  return `${edges} ${color}`;
+}
 
 function onContextMenu(event: MouseEvent): void {
   const target = event.target;
@@ -45,29 +65,47 @@ function onContextMenu(event: MouseEvent): void {
 </script>
 
 <template>
-  <div
-    class="group grid min-h-12 min-w-0 grid-cols-[1rem_2rem_minmax(8rem,12rem)_minmax(0,1fr)_auto_auto] items-center gap-3 px-3 py-2 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
-    :class="[variant === 'card' ? 'rounded-lg border' : 'border-t', surface]"
+  <tr
+    class="group min-h-12 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
+    :class="rowSurface"
+    :aria-selected="selected"
     tabindex="-1"
     @contextmenu="onContextMenu"
   >
-    <div class="flex items-center justify-center">
-      <slot name="lead" />
-    </div>
-    <div class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md bg-white/5">
-      <slot name="icon" />
-    </div>
-    <div class="min-w-0 truncate text-sm text-slate-200">
-      <slot name="name" />
-    </div>
-    <div class="min-w-0">
-      <slot name="context" />
-    </div>
-    <div class="flex items-center justify-end gap-1">
-      <slot name="meta" />
-    </div>
-    <div class="flex items-center justify-end gap-1">
-      <slot name="actions" />
-    </div>
-  </div>
+    <td :class="cellClass('first')" class="py-2 pl-3">
+      <div class="flex items-center justify-center">
+        <slot name="lead" />
+      </div>
+    </td>
+    <td :class="cellClass('mid')" class="py-2 pr-3">
+      <div class="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md bg-white/5">
+        <slot name="icon" />
+      </div>
+    </td>
+    <td :class="cellClass('mid')" class="min-w-0 py-2 pr-3">
+      <div class="min-w-0 overflow-hidden truncate text-sm text-slate-200">
+        <slot name="name" />
+      </div>
+    </td>
+    <td :class="cellClass('mid')" class="min-w-0 py-2 pr-3">
+      <div class="min-w-0 overflow-hidden">
+        <slot name="context" />
+      </div>
+    </td>
+    <td :class="cellClass('mid')" class="min-w-0 py-2 pr-3">
+      <div class="min-w-0 overflow-hidden">
+        <slot name="date" />
+      </div>
+    </td>
+    <td :class="cellClass('mid')" class="py-2 pr-3">
+      <div class="flex items-center justify-end gap-1">
+        <slot name="meta" />
+      </div>
+    </td>
+    <td :class="cellClass('last')" class="py-2 pr-3">
+      <div class="flex items-center justify-end gap-1">
+        <slot name="actions" />
+      </div>
+    </td>
+  </tr>
 </template>

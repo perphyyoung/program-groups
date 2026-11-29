@@ -2,11 +2,10 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Page } from "@playwright/test";
-import { NOTEPAD_PATH, createShortcut, refreshLibrary as refresh } from "./e2e-helper";
-import { expect, test } from "./fixtures";
+import { createShortcut, refreshLibrary as refresh } from "./e2e-helper";
+import { expect, test, type AppSlot } from "./fixtures";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const notepad = NOTEPAD_PATH;
 
 /** fixture 三个快捷方式指向同一 exe：只删「测试应用」会被「副本」去重顶替而不缺失，必须全删 */
 function removeShortcuts(scanDir: string): void {
@@ -15,9 +14,9 @@ function removeShortcuts(scanDir: string): void {
   rmSync(join(scanDir, "测试应用 副本.lnk"), { force: true });
 }
 
-/** retry 幂等：覆盖写快捷方式，放回后刷新即恢复 active */
-function ensureShortcut(scanDir: string): void {
-  createShortcut(scanDir, "测试应用", notepad);
+/** retry 幂等：覆盖写快捷方式（目标用 slot.fixtureExe，exe 变了 id 也变），放回后刷新即恢复 active */
+function ensureShortcut(slot: AppSlot): void {
+  createShortcut(slot.scanDir, "测试应用", slot.fixtureExe);
 }
 
 async function openRecent(page: Page): Promise<void> {
@@ -47,7 +46,7 @@ test("首次扫描收录进默认窗口，新增块展示且天数校验生效",
 
 test("缺失块展示，行内删除走确认后回到空态", async ({ slot }) => {
   const { page } = slot;
-  ensureShortcut(slot.scanDir);
+  ensureShortcut(slot);
   await refresh(page);
   removeShortcuts(slot.scanDir);
   await refresh(page);
@@ -73,7 +72,7 @@ test("缺失块展示，行内删除走确认后回到空态", async ({ slot }) 
 
 test("窗口判定：clock 快进移出窗口，放宽天数回到窗口", async ({ slot }) => {
   const { page } = slot;
-  ensureShortcut(slot.scanDir);
+  ensureShortcut(slot);
   await refresh(page);
   removeShortcuts(slot.scanDir);
   await refresh(page);
@@ -127,7 +126,7 @@ test("恢复：first_seen 在窗口外、状态刚变回 active 归入恢复块"
   ).toBeVisible();
 
   /* 放回快捷方式刷新：first_seen 窗口外 + changed 刚刚 → 恢复块而非新增块 */
-  ensureShortcut(slot.scanDir);
+  ensureShortcut(slot);
   await refresh(page);
   await expect(
     page.getByTestId("recent-restored").getByText("恢复 1", { exact: true }),
@@ -201,7 +200,7 @@ test("新增行拖拽归组并显示分组标签", async ({ slot }) => {
   await expect(page.getByRole("button", { name: "拖拽组", exact: true })).toBeVisible();
 
   /* 新增行复用全部应用行：行首握把拖到侧栏分组即归组 */
-  const addedRow = page.getByRole("button", { name: "测试应用", exact: true });
+  const addedRow = page.getByRole("row", { name: "测试应用", exact: true });
   await addedRow.hover();
   const handle = page.getByTitle("拖动「测试应用」到分组", { exact: true });
   await handle.dragTo(page.getByRole("button", { name: "拖拽组", exact: true }));

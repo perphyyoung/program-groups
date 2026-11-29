@@ -2,6 +2,7 @@
 import { useTemplateRef } from "vue";
 import type { RowContextRequest } from "../lib/row-menu";
 import type { AppEntry } from "../lib/types";
+import { formatChangeDate } from "../lib/recent-changes";
 import { useNoteEditor } from "../lib/use-note-editor";
 import RowLayout from "./RowLayout.vue";
 import SourceBadge from "./SourceBadge.vue";
@@ -63,7 +64,6 @@ function onHandleDragStart(event: DragEvent): void {
     :selected="selected"
     :dragging="dragging"
     :title="`${app.name}\n${app.exePath}\n拖动左侧握把可归组；右键查看更多`"
-    role="button"
     tabindex="0"
     :aria-label="app.name"
     @click="emit('select', $event)"
@@ -156,6 +156,12 @@ function onHandleDragStart(event: DragEvent): void {
           ＋ 备注
         </button>
       </div>
+    </template>
+
+    <template #date>
+      <span class="block truncate text-xs tabular-nums text-slate-500" :title="app.firstSeenAt">
+        {{ formatChangeDate(app.firstSeenAt) }}
+      </span>
     </template>
 
     <template #meta>

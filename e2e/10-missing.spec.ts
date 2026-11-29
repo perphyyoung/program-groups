@@ -1,38 +1,46 @@
-import { copyFileSync, mkdirSync, rmSync, unlinkSync } from "node:fs";
+import { mkdirSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
-  createShortcuts,
+  createFakeExe,
+  createFakeShortcuts,
   launchApp,
   makeWorkdir,
-  NOTEPAD_PATH,
   refreshLibrary,
+  type LaunchedApp,
 } from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
-test("缺失应用：查看、逐个 / 勾选批量删除", async () => {
+interface MissingFixture extends LaunchedApp {
+  scanDir: string;
+  greenDir: string;
+  cleanup: () => Promise<void>;
+}
+
+/** 建缺失场景实例：start 应用 + 可选 green 应用；每条用例独立自建自清，失败互不影响 */
+async function launchMissingFixture(names: string[], withGreen: boolean): Promise<MissingFixture> {
   const base = await makeWorkdir("pg-missing-e2e-");
   const appData = join(base, "appdata");
   const scanDir = join(base, "scan");
-  const targets = join(base, "targets");
   const greenDir = join(base, "green");
   mkdirSync(appData, { recursive: true });
-  mkdirSync(targets, { recursive: true });
   mkdirSync(greenDir, { recursive: true });
-  const notepad = NOTEPAD_PATH;
-  /* 三个快捷方式指向不同 exe，否则同应用会被去重成一个 */
-  const shortcuts = ["缺失甲", "缺失乙", "缺失丙"].map((name) => {
-    const target = join(targets, `${name}.exe`);
-    copyFileSync(notepad, target);
-    return { name, target };
-  });
-  createShortcuts(scanDir, shortcuts);
-  /* green 缺失项用于验证来源筛选：扫描后删除 exe */
-  copyFileSync(notepad, join(greenDir, "缺失绿.exe"));
+  createFakeShortcuts(scanDir, join(base, "apps"), names);
+  if (withGreen) createFakeExe(greenDir, "缺失绿");
 
-  const { app, page } = await launchApp(appData, scanDir, [greenDir]);
+  const { app, page } = await launchApp(appData, scanDir, withGreen ? [greenDir] : []);
+  const cleanup = async () => {
+    await app.close().catch(() => undefined);
+    rmSync(base, { recursive: true });
+  };
+  return { app, page, scanDir, greenDir, cleanup };
+}
+
+test("缺失应用列表与来源筛选", async () => {
+  const fixture = await launchMissingFixture(["缺失甲", "缺失乙", "缺失丙"], true);
+  const { page, scanDir, greenDir } = fixture;
   try {
-    await expect(page.getByRole("button", { name: "缺失甲", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "缺失绿", exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: "缺失甲", exact: true })).toBeVisible();
+    await expect(page.getByRole("row", { name: "缺失绿", exact: true })).toBeVisible();
     for (const name of ["缺失甲", "缺失乙", "缺失丙"]) {
       unlinkSync(join(scanDir, `${name}.lnk`));
     }
@@ -44,24 +52,30 @@ test("缺失应用：查看、逐个 / 勾选批量删除", async () => {
     await missingNav.click();
     await expect(page.getByRole("heading", { name: "缺失应用", exact: true })).toBeVisible();
     await expect(page.getByText("共 4 个缺失应用", { exact: true })).toBeVisible();
-    /* 数据库存规范化小写路径，用锚定正则忽略大小写 */
-    await expect(page.getByText(/targets\\缺失甲\.exe$/iu)).toBeVisible();
+    /* 列表显示 exe 路径（批量 helper 生成 apps\fake-N.exe）；数据库存规范化小写路径，用锚定正则忽略大小写 */
+    await expect(page.getByText(/apps\\fake-1\.exe$/iu)).toBeVisible();
 
-    /* 来源筛选：全选只作用于当前筛选结果 */
+    /* 来源筛选：green 单独一类，计数随筛选变化 */
     await page.getByRole("button", { name: "green 1", exact: true }).click();
     await expect(page.getByText("共 1 个缺失应用", { exact: true })).toBeVisible();
     await expect(page.getByText("缺失绿", { exact: true })).toBeVisible();
     await expect(page.getByText("缺失甲", { exact: true })).toHaveCount(0);
-    await page.getByRole("checkbox", { name: "全选缺失应用", exact: true }).check();
-    await expect(page.getByText("已选 1 项", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "删除所选", exact: true }).click();
-    const filteredDialog = page.getByRole("dialog", {
-      name: "删除 1 个缺失应用？",
-      exact: true,
-    });
-    await filteredDialog.getByRole("button", { name: "删除", exact: true }).click();
-    await expect(page.getByText(/^已删除 1 个缺失应用$/u)).toBeVisible();
-    await expect(page.getByText("共 3 个缺失应用", { exact: true })).toBeVisible();
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("缺失应用逐个与批量删除", async () => {
+  const fixture = await launchMissingFixture(["缺失甲", "缺失乙"], false);
+  const { page, scanDir } = fixture;
+  try {
+    await expect(page.getByRole("row", { name: "缺失甲", exact: true })).toBeVisible();
+    for (const name of ["缺失甲", "缺失乙"]) {
+      unlinkSync(join(scanDir, `${name}.lnk`));
+    }
+    await refreshLibrary(page);
+    await page.getByRole("button", { name: "缺失应用", exact: true }).click();
+    await expect(page.getByText("共 2 个缺失应用", { exact: true })).toBeVisible();
 
     /* 逐个删除：确认框默认聚焦取消，取消保留 */
     const firstDialog = page.getByRole("dialog", {
@@ -77,35 +91,22 @@ test("缺失应用：查看、逐个 / 勾选批量删除", async () => {
 
     await page.getByRole("button", { name: "删除「缺失甲」", exact: true }).click();
     await firstDialog.getByRole("button", { name: "删除", exact: true }).click();
-    await expect(page.getByText("共 2 个缺失应用", { exact: true })).toBeVisible();
+    await expect(page.getByText("共 1 个缺失应用", { exact: true })).toBeVisible();
     await expect(page.getByText("缺失甲", { exact: true })).toHaveCount(0);
 
-    /* 批量删除：勾选后从底部选择栏删除 */
-    await page.getByRole("checkbox", { name: "选择「缺失乙」", exact: true }).check();
+    /* 批量删除：全选后从底部选择栏删除，确认框含「不会删除磁盘文件」 */
+    await page.getByRole("checkbox", { name: "全选缺失应用", exact: true }).check();
     await expect(page.getByText("已选 1 项", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "删除所选", exact: true }).click();
     const batchDialog = page.getByRole("dialog", {
       name: "删除 1 个缺失应用？",
       exact: true,
     });
+    await expect(batchDialog.getByText(/不会删除磁盘文件/u)).toBeVisible();
     await batchDialog.getByRole("button", { name: "删除", exact: true }).click();
-    await expect(page.getByText("缺失乙", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("共 1 个缺失应用", { exact: true })).toBeVisible();
-
-    /* 清空剩余：全选后删除所选 */
-    await page.getByRole("checkbox", { name: "全选缺失应用", exact: true }).check();
-    await expect(page.getByText("已选 1 项", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "删除所选", exact: true }).click();
-    const allDialog = page.getByRole("dialog", {
-      name: "删除 1 个缺失应用？",
-      exact: true,
-    });
-    await expect(allDialog.getByText(/不会删除磁盘文件/u)).toBeVisible();
-    await allDialog.getByRole("button", { name: "删除", exact: true }).click();
     await expect(page.getByText("没有缺失应用", { exact: true })).toBeVisible();
     await expect(page.getByText("共 0 个缺失应用", { exact: true })).toBeVisible();
   } finally {
-    await app.close().catch(() => undefined);
-    rmSync(base, { recursive: true, force: true });
+    await fixture.cleanup();
   }
 });

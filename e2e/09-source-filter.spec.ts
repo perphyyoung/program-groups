@@ -1,6 +1,6 @@
-import { copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { createShortcut, launchApp, makeWorkdir, NOTEPAD_PATH } from "./e2e-helper";
+import { createFakeExe, createFakeShortcuts, launchApp, makeWorkdir } from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
 test("未分组栏按来源筛选", async () => {
@@ -11,16 +11,15 @@ test("未分组栏按来源筛选", async () => {
   mkdirSync(appData, { recursive: true });
   mkdirSync(scanDir, { recursive: true });
   mkdirSync(greenDir, { recursive: true });
-  const notepad = NOTEPAD_PATH;
-  createShortcut(scanDir, "开始应用", notepad);
-  copyFileSync(notepad, join(greenDir, "绿色应用.exe"));
+  createFakeShortcuts(scanDir, join(base, "apps"), ["开始应用"]);
+  createFakeExe(greenDir, "绿色应用");
 
   const { app, page } = await launchApp(appData, scanDir, [greenDir]);
   try {
     /* 默认栏是近期变化，先切到未分组 */
     await page.getByRole("button", { name: "未分组", exact: true }).click();
-    const startRow = page.getByRole("button", { name: "开始应用", exact: true });
-    const greenRow = page.getByRole("button", { name: "绿色应用", exact: true });
+    const startRow = page.getByRole("row", { name: "开始应用", exact: true });
+    const greenRow = page.getByRole("row", { name: "绿色应用", exact: true });
     await expect(startRow).toBeVisible();
     await expect(greenRow).toBeVisible();
     await expect(page.getByText(/^扫描完成：新增 2，缺失 0，忽略 0，重复 0$/u)).toBeVisible();

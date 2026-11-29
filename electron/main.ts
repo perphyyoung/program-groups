@@ -11,7 +11,7 @@ import {
   type SaveDialogOptions,
   type WebContents,
 } from "electron";
-import { existsSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { join, extname, parse, resolve } from "node:path";
@@ -62,14 +62,12 @@ import {
   setRecentWindowDays,
 } from "./db";
 import {
-  backupDatabasePath,
   buildBackupManifest,
-  buildBackupPayload,
   createTempDir,
-  createZipArchive,
-  extractZipArchive,
-  readBackupManifest,
+  parseBackupManifest,
+  readZipEntry,
   removeTempDir,
+  writeZip,
 } from "./backup";
 import type { BackupStats } from "../src/lib/types";
 import { log, logPath } from "./logger";
@@ -724,13 +722,10 @@ ipcMain.handle("backup:export", (event) =>
         if (!zipPath) return { path: null, stats };
       }
 
-      const tempDir = createTempDir("pg-export");
-      try {
-        buildBackupPayload(tempDir, manifest, serializeDatabase());
-        createZipArchive(tempDir, zipPath);
-      } finally {
-        removeTempDir(tempDir);
-      }
+      writeZip(zipPath, [
+        { name: "manifest.json", data: Buffer.from(JSON.stringify(manifest, null, 2), "utf8") },
+        { name: "pg.db", data: serializeDatabase() },
+      ]);
       log.info(`[backup] export=${zipPath} apps=${stats.apps} groups=${stats.groups}`);
       return { path: zipPath, stats };
     },
@@ -758,18 +753,11 @@ ipcMain.handle("backup:pickImport", (event) =>
         if (!picked) return null;
       }
 
-      /* 解压临时目录读 manifest 校验，校验完即清理；恢复时 applyImport 再解压一次 */
-      const tempDir = createTempDir("pg-import-check");
-      try {
-        log.debug(`[backup] pick extract=${resolve(picked)}`);
-        extractZipArchive(picked, tempDir);
-        log.debug("[backup] pick extract ok");
-        const manifest = readBackupManifest(tempDir);
-        log.debug("[backup] pick manifest ok");
-        return { filePath: resolve(picked), stats: manifest.stats };
-      } finally {
-        removeTempDir(tempDir);
-      }
+      /* Node 直读 manifest 条目校验，不解压整包；恢复时 applyImport 再读 pg.db */
+      log.debug(`[backup] pick read=${resolve(picked)}`);
+      const manifest = parseBackupManifest(readZipEntry(resolve(picked), "manifest.json").toString("utf8"));
+      log.debug("[backup] pick manifest ok");
+      return { filePath: resolve(picked), stats: manifest.stats };
     },
   ),
 );
@@ -782,9 +770,12 @@ ipcMain.handle("backup:applyImport", (_event, filePath: unknown) =>
     }
     const tempDir = createTempDir("pg-import");
     try {
-      extractZipArchive(filePath, tempDir);
-      const manifest = readBackupManifest(tempDir);
-      const counts = restoreBackupData(backupDatabasePath(tempDir));
+      const zipPath = resolve(filePath);
+      const manifest = parseBackupManifest(readZipEntry(zipPath, "manifest.json").toString("utf8"));
+      /* node:sqlite 只能按路径打开，pg.db 字节落临时文件 */
+      const dbPath = join(tempDir, "pg.db");
+      writeFileSync(dbPath, readZipEntry(zipPath, "pg.db"));
+      const counts = restoreBackupData(dbPath);
       clearIconFiles();
       log.info(
         `[backup] import=${filePath} apps=${counts.apps} groups=${counts.groups} schema=${manifest.schemaVersion}`,
