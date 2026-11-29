@@ -7,9 +7,10 @@ export default defineConfig({
   timeout: 10_000,
   expect: { timeout: 5_000 },
   forbidOnly: !!process.env.CI,
-  retries: 1,
+  /* retry 对 electron 用例没有正面作用（失败都是确定性失败），取消 */
+  retries: 0,
   workers: process.env.CI ? 2 : 4,
   fullyParallel: false,
   reporter: "list",
-  use: { trace: "on-first-retry", screenshot: "only-on-failure" },
+  use: { trace: "retain-on-failure", screenshot: "only-on-failure" },
 });
