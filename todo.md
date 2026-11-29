@@ -24,3 +24,5 @@
 - [x] P5 不动 fixture（为 3 个特例参数化共用基础设施不划算）：readme 已文档化双轨分工与手动清理规则；`NOTEPAD_PATH` 已提取共享
 - [x] P7 02 吸顶验证改 `mouse.wheel`，替代 programmatic scrollTop（可选）
 - [x] P9 config 加 `screenshot: "only-on-failure"`（可选，trace 已覆盖）
+- [ ] 日期列统一加到正常列（近期变化 / 全部应用等各栏行内日期列统一），下一轮做
+- [ ] 恢复行是否也升级为全部应用行能力（拖拽 / 备注）——待用户实际使用后定

@@ -189,3 +189,22 @@ test("类型筛选：chip 切换单类与全部，单类时整行隐藏", async 
   await expect(kindFilter).toHaveCount(0);
   await expect(page.getByTestId("recent-added")).toBeVisible();
 });
+
+test("新增行拖拽归组并显示分组标签", async ({ slot }) => {
+  const { page } = slot;
+  await expect(page.getByRole("button", { name: "近期变化", exact: true })).toContainText("1");
+  await page.getByRole("button", { name: "近期变化", exact: true }).click();
+
+  await page.getByRole("button", { name: "新建分组", exact: true }).click();
+  await page.getByLabel("分组名", { exact: true }).fill("拖拽组");
+  await page.getByRole("button", { name: "创建分组", exact: true }).click();
+  await expect(page.getByRole("button", { name: "拖拽组", exact: true })).toBeVisible();
+
+  /* 新增行复用全部应用行：行首握把拖到侧栏分组即归组 */
+  const addedRow = page.getByRole("button", { name: "测试应用", exact: true });
+  await addedRow.hover();
+  const handle = page.getByTitle("拖动「测试应用」到分组", { exact: true });
+  await handle.dragTo(page.getByRole("button", { name: "拖拽组", exact: true }));
+  await expect(page.getByRole("button", { name: "拖拽组", exact: true })).toContainText("1");
+  await expect(addedRow).toContainText("拖拽组");
+});

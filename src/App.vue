@@ -957,14 +957,14 @@ function requestDeleteMissingApps(ids: string[], name?: string): void {
   confirmState.value = { kind: "missing", ids, name };
 }
 
-function onSelect(app: AppEntry, event: MouseEvent): void {
-  const index = filteredApps.value.findIndex((item) => item.id === app.id);
+function onSelect(app: AppEntry, event: MouseEvent, list: AppEntry[] = filteredApps.value): void {
+  const index = list.findIndex((item) => item.id === app.id);
   const next = new Set(selected.value);
   if (event.shiftKey && lastSelectedIndex.value !== null) {
     const start = Math.min(lastSelectedIndex.value, index);
     const end = Math.max(lastSelectedIndex.value, index);
     for (let i = start; i <= end; i += 1) {
-      const item = filteredApps.value[i];
+      const item = list[i];
       if (item) next.add(item.id);
     }
     lastSelectedIndex.value = index;
@@ -980,12 +980,12 @@ function onSelect(app: AppEntry, event: MouseEvent): void {
   selected.value = next;
 }
 
-function toggleSelect(app: AppEntry): void {
+function toggleSelect(app: AppEntry, list: AppEntry[] = filteredApps.value): void {
   const next = new Set(selected.value);
   if (next.has(app.id)) next.delete(app.id);
   else next.add(app.id);
   selected.value = next;
-  lastSelectedIndex.value = filteredApps.value.findIndex((item) => item.id === app.id);
+  lastSelectedIndex.value = list.findIndex((item) => item.id === app.id);
 }
 
 async function launch(app: AppEntry): Promise<void> {
@@ -1388,14 +1388,33 @@ onBeforeUnmount(() => {
                   新增 {{ recentFiltered.added.length }}
                 </div>
                 <div class="flex flex-col gap-1.5">
-                  <RecentChangeRow
+                  <AppRow
                     v-for="app in recentFiltered.added"
                     :key="app.id"
                     :app="app"
-                    kind="added"
+                    :selected="selected.has(app.id)"
+                    :dragging="dragIds.includes(app.id)"
+                    :note="appNote(app.id)"
+                    :group-names="groupNamesOf(app)"
+                    @select="onSelect(app, $event, recentFiltered.added)"
+                    @toggle="toggleSelect(app, recentFiltered.added)"
                     @run="launch(app)"
                     @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                  />
+                    @dragstart="onDragStart(app, $event)"
+                    @dragend="onDragEnd"
+                    @save-note="saveAppNote(app.id, $event)"
+                  >
+                    <template #actions>
+                      <button
+                        type="button"
+                        class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-slate-200"
+                        :aria-label="`手动忽略「${app.name}」`"
+                        @click.stop="manualIgnore(app)"
+                      >
+                        忽略
+                      </button>
+                    </template>
+                  </AppRow>
                 </div>
               </section>
               <section v-if="recentFiltered.restored.length > 0" data-testid="recent-restored">
