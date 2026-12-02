@@ -1,6 +1,6 @@
 import { app, nativeImage, shell, type NativeImage } from "electron";
 import { existsSync, readFileSync, readdirSync, statSync, type Dirent } from "node:fs";
-import { mkdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join, relative, resolve } from "node:path";
 import {
   appIdForExe,
@@ -13,6 +13,7 @@ import {
 import { iconFileForId, iconMissFileForId } from "../src/lib/icon-files";
 import type { AppSource, IgnoredItem, ScanProgress } from "../src/lib/types";
 import { log } from "./logger";
+import { extractShellIcons } from "./shell-icons";
 
 export interface StartMenuScanResult {
   candidates: ShortcutCandidate[];
@@ -213,12 +214,15 @@ export interface CachedIconResult {
   icons: Map<string, string>;
 }
 
-/** Store 图标直接来自清单 Logo 资源，不需要 AUMID 解析 */
+/** Store 应用：优先按 AUMID 走 Shell，清单 Logo 作为兜底 */
 export interface StoreIconCandidate {
   kind: "store";
   id: string;
   name: string;
-  sourcePath: string;
+  /** 清单 Logo 路径；stub 包不可读时为 null */
+  sourcePath: string | null;
+  /** AUMID（即 ScannedApp.launchPath），用于 `shell:AppsFolder\<AUMID>` */
+  aumid: string;
 }
 
 /** 绿色软件候选：直接指向 exe，不做 AUMID 或快捷方式解析 */
@@ -254,6 +258,59 @@ export function resolveCachedIcons(
   return { icons };
 }
 
+/** 缓存失效依据：源文件 mtime；Store stub 包没有可读资源，固定为 0 */
+function sourceMtimeOf(candidate: IconCandidate): number {
+  if (isStoreCandidate(candidate)) {
+    return candidate.sourcePath && existsSync(candidate.sourcePath)
+      ? statSync(candidate.sourcePath).mtimeMs
+      : 0;
+  }
+  if (isGreenCandidate(candidate)) return statSync(candidate.exePath).mtimeMs;
+  let mtime = Math.max(
+    statSync(candidate.targetPath).mtimeMs,
+    statSync(candidate.launchPath).mtimeMs,
+  );
+  const iconSource = iconSourceOf(candidate);
+  if (iconSource !== candidate.targetPath) {
+    mtime = Math.max(mtime, statSync(iconSource).mtimeMs);
+  }
+  return mtime;
+}
+
+/** Shell 提取入口：exe / 图标文件，Store 用 AppsFolder 命名空间 */
+function shellPathOf(candidate: IconCandidate): string {
+  if (isStoreCandidate(candidate)) return `shell:AppsFolder\\${candidate.aumid}`;
+  if (isGreenCandidate(candidate)) return candidate.exePath;
+  return iconSourceOf(candidate);
+}
+
+function candidatePath(candidate: IconCandidate): string {
+  if (isStoreCandidate(candidate)) return candidate.aumid;
+  if (isGreenCandidate(candidate)) return candidate.exePath;
+  return candidate.launchPath;
+}
+
+/** Shell 失败时的兜底：start / green 回到 getFileIcon，store 回到清单 Logo */
+async function fallbackIconImage(candidate: IconCandidate): Promise<NativeImage> {
+  if (isStoreCandidate(candidate)) {
+    return candidate.sourcePath
+      ? nativeImage.createFromPath(candidate.sourcePath)
+      : nativeImage.createEmpty();
+  }
+  if (isGreenCandidate(candidate)) {
+    return app.getFileIcon(candidate.exePath, { size: "large" });
+  }
+  return loadIconImage(candidate);
+}
+
+interface PendingIcon {
+  candidate: IconCandidate;
+  iconFile: string;
+  iconPath: string;
+  missPath: string;
+  sourceKey: string;
+}
+
 /** 提取图标到 <data>/icons/<appId>.png，返回图标路径与提取统计 */
 export async function extractIcons(
   candidates: IconCandidate[],
@@ -264,112 +321,133 @@ export async function extractIcons(
   const iconsDir = join(dataDir, "icons");
   await mkdir(iconsDir, { recursive: true });
   const icons = new Map<string, string>();
-  let next = 0;
-  let done = 0;
+  const force = options.force === true;
+  const total = candidates.length;
   let extracted = 0;
   let cached = 0;
   let failed = 0;
-  const force = options.force === true;
+  let done = 0;
+  const pending: PendingIcon[] = [];
 
-  const worker = async (): Promise<void> => {
-    while (true) {
-      const index = next;
-      next += 1;
-      if (index >= candidates.length) return;
-      const candidate = candidates[index]!;
-      const candidateSource: AppSource = "kind" in candidate ? candidate.kind : "start";
-      const iconFile = iconFileForId(candidate.id, candidateSource);
-      const iconPath = join(dataDir, iconFile);
-      const missPath = join(dataDir, iconMissFileForId(candidate.id, candidateSource));
-      try {
-        let sourceMtime: number;
-        if (isStoreCandidate(candidate)) {
-          sourceMtime = statSync(candidate.sourcePath).mtimeMs;
-        } else if (isGreenCandidate(candidate)) {
-          sourceMtime = statSync(candidate.exePath).mtimeMs;
-        } else {
-          sourceMtime = Math.max(
-            statSync(candidate.targetPath).mtimeMs,
-            statSync(candidate.launchPath).mtimeMs,
-          );
-          const iconSource = iconSourceOf(candidate);
-          if (iconSource !== candidate.targetPath) {
-            sourceMtime = Math.max(sourceMtime, statSync(iconSource).mtimeMs);
-          }
-        }
-        const sourceKey = String(sourceMtime);
-
-        let iconIsFresh = false;
-        if (!force && existsSync(iconPath)) {
-          // eslint-disable-next-line no-await-in-loop -- 每个 worker 内串行处理，避免同时读大量图标
-          const iconStat = await stat(iconPath);
-          iconIsFresh = iconStat.mtimeMs >= sourceMtime;
-        }
-
-        if (!force && iconIsFresh) {
-          cached += 1;
-          icons.set(candidate.id, iconFile);
-        } else {
-          const missIsFresh =
-            !force && existsSync(missPath) && readFileSync(missPath, "utf8") === sourceKey;
-          if (missIsFresh) {
-            failed += 1;
-            if (existsSync(iconPath)) icons.set(candidate.id, iconFile);
-          } else {
-            let image: NativeImage;
-            if (isStoreCandidate(candidate)) {
-              image = nativeImage.createFromPath(candidate.sourcePath);
-            } else if (isGreenCandidate(candidate)) {
-              // eslint-disable-next-line no-await-in-loop -- worker 内串行取图标
-              image = await app.getFileIcon(candidate.exePath, { size: "large" });
-            } else {
-              // eslint-disable-next-line no-await-in-loop -- worker 内串行取图标
-              image = await loadIconImage(candidate);
-            }
-            if (!image.isEmpty()) {
-              // eslint-disable-next-line no-await-in-loop -- 同上，写完再处理下一个
-              await writeFile(iconPath, image.toPNG());
-              icons.set(candidate.id, iconFile);
-              extracted += 1;
-            } else {
-              // eslint-disable-next-line no-await-in-loop -- 失败标记也按顺序写
-              await writeFile(missPath, sourceKey, "utf8");
-              failed += 1;
-            }
-          }
-        }
-      } catch (error) {
-        failed += 1;
-        /* 异常也写 .miss，让设置页「缓存失败」与 Toast 失败数口径一致；
-           内容用固定串而非源文件 mtime，下一轮增量更新仍会重试 */
-        try {
-          // eslint-disable-next-line no-await-in-loop -- 失败标记也按顺序写
-          await writeFile(missPath, "error", "utf8");
-        } catch {
-          /* 写标记失败不阻断其余候选 */
-        }
-        const failedPath = isStoreCandidate(candidate)
-          ? candidate.sourcePath
-          : isGreenCandidate(candidate)
-            ? candidate.exePath
-            : candidate.launchPath;
-        log.warn(
-          `[scan] 图标提取失败 ${failedPath}: ${error instanceof Error ? error.message : String(error)}`,
-        );
+  /* 第一阶段只 stat：命中缓存 / 失败标记的直接结算，其余收集起来一次交给 Shell */
+  for (const candidate of candidates) {
+    const candidateSource: AppSource = "kind" in candidate ? candidate.kind : "start";
+    const iconFile = iconFileForId(candidate.id, candidateSource);
+    const iconPath = join(dataDir, iconFile);
+    const missPath = join(dataDir, iconMissFileForId(candidate.id, candidateSource));
+    try {
+      const sourceMtime = sourceMtimeOf(candidate);
+      const sourceKey = String(sourceMtime);
+      let iconIsFresh = false;
+      if (!force && existsSync(iconPath)) {
+        // eslint-disable-next-line no-await-in-loop -- 逐项结算，避免同时读大量文件
+        const iconStat = await stat(iconPath);
+        iconIsFresh = iconStat.mtimeMs >= sourceMtime;
       }
+      if (!force && iconIsFresh) {
+        cached += 1;
+        icons.set(candidate.id, iconFile);
+        /* 成功过就清掉旧失败标记，避免 pending 同时算进 cached 与 failed */
+        if (existsSync(missPath)) {
+          // eslint-disable-next-line no-await-in-loop -- 同上
+          await rm(missPath, { force: true });
+        }
+        done += 1;
+      } else {
+        const missIsFresh =
+          !force && existsSync(missPath) && readFileSync(missPath, "utf8") === sourceKey;
+        if (missIsFresh) {
+          failed += 1;
+          if (existsSync(iconPath)) icons.set(candidate.id, iconFile);
+          done += 1;
+        } else {
+          pending.push({ candidate, iconFile, iconPath, missPath, sourceKey });
+        }
+      }
+    } catch (error) {
+      failed += 1;
       done += 1;
-      onProgress?.({
-        phase: "icons",
-        done,
-        total: candidates.length,
-        cached,
-        extracted,
-        failed,
-      });
+      try {
+        // eslint-disable-next-line no-await-in-loop -- 失败标记也按顺序写
+        await writeFile(missPath, "error", "utf8");
+      } catch {
+        /* 写标记失败不阻断其余候选 */
+      }
+      log.warn(
+        `[scan] 图标提取失败 ${candidatePath(candidate)}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
     }
-  };
+  }
 
-  const concurrency = Math.min(8, Math.max(1, candidates.length));
-  await Promise.all(Array.from({ length: concurrency }, worker));
+  const report = (): void => {
+    onProgress?.({ phase: "icons", done, total, cached, extracted, failed });
+  };
+  report();
+
+  if (pending.length > 0) {
+    const pendingById = new Map(pending.map((item) => [item.candidate.id, item]));
+    /* Shell 成功即已写 PNG；失败不提前计入，等兜底结束后再按最终结果计数 */
+    const batch = await extractShellIcons(
+      pending.map((item) => ({
+        id: item.candidate.id,
+        shellPath: shellPathOf(item.candidate),
+        outPath: item.iconPath,
+      })),
+      (id, ok) => {
+        if (!ok || !pendingById.has(id)) return;
+        extracted += 1;
+        done += 1;
+        report();
+      },
+    );
+
+    /* eslint-disable no-await-in-loop -- 兜底数量少，逐项串行更稳 */
+    for (const item of pending) {
+      if (batch.ok.has(item.candidate.id)) {
+        icons.set(item.candidate.id, item.iconFile);
+        if (existsSync(item.missPath)) {
+          await rm(item.missPath, { force: true }).catch(() => undefined);
+        }
+        continue;
+      }
+      let image: NativeImage;
+      try {
+        image = await fallbackIconImage(item.candidate);
+      } catch (error) {
+        log.warn(
+          `[scan] 图标兜底失败 ${candidatePath(item.candidate)}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        image = nativeImage.createEmpty();
+      }
+      if (!image.isEmpty()) {
+        try {
+          await writeFile(item.iconPath, image.toPNG());
+          icons.set(item.candidate.id, item.iconFile);
+          extracted += 1;
+          done += 1;
+          report();
+          continue;
+        } catch (error) {
+          log.warn(
+            `[scan] 图标写入失败 ${candidatePath(item.candidate)}: ${
+              error instanceof Error ? error.message : String(error)
+            }`,
+          );
+        }
+      }
+      await writeFile(item.missPath, item.sourceKey, "utf8").catch(() => undefined);
+      failed += 1;
+      done += 1;
+      report();
+    }
+    /* eslint-enable no-await-in-loop */
+    done = total;
+    report();
+  }
+
   return { icons, extracted, cached, failed };
 }

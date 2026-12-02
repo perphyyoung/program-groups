@@ -174,17 +174,17 @@ WHERE a.status = 'active'
 
 ### 4.3 图标
 
-- 图标源优先级：快捷方式 `IconLocation` → 目标 exe → `.lnk` 兜底。不能直接把 `.lnk` 当图标源，Windows 会返回通用快捷方式图标，而不是目标程序图标。
+- 图标源优先级：快捷方式 `IconLocation` → 目标 exe → `.lnk` 兜底。不能直接把 `.lnk` 当图标源，Windows 会返回通用快捷方式图标，而不是目标程序图标。实际取图统一走 Windows Shell `IShellItemImageFactory`，可拿到 256×256；`app.getFileIcon` 只作 Shell 失败后的兜底。
 - 扫描与提取分离：扫描只检查 `<data>/icons/<source>_<id>.png` 是否存在，写入 `icon_file`；不 stat 源文件、不提取、不写 `.miss`。
 - 提取只在设置页手动触发，只区分增量与全量：默认增量，只补缺失和源文件已变化的图标，失败保留旧图标；选中「全量重建」时固定处理 start + store + green，旧 `<data>/icons` 先改名腾出目录、后台删除并清空数据库图标引用，再重新提取，失败写 `.miss`，不保留旧图标。
 - 图标来源不再是用户可选项，三个来源固定参与提取；设置页只显示合计统计。`green` 取所选目录里的 exe。
-- Store 图标不解析 AUMID：读 `Get-AppxPackageManifest` 的 `Square44x44Logo`，目录用 `[IO.Path]::GetDirectoryName`；按限定词 token 解析，不依赖顺序，排除 `contrast-*`。优先级：targetsize 48/44/32/256，同尺寸优先 `altform-unplated`；无 targetsize 用 scale-200；基名最后；再回退同目录 `AppList.*`。
-- 主进程用 `app.getFileIcon(source, { size: 'large' })` 取图标；Windows 下 `large` 只有 32×32。`toPNG()` 存到 `<data>/icons/start_<id>.png`、`store_<hash>.png` 或 `green_<id>.png`。
+- Store 应用优先按 AUMID 走 `shell:AppsFolder\<AUMID>` 取图，对 stub 包同样有效；清单 `Square44x44Logo` 只作兜底。清单解析：目录用 `[IO.Path]::GetDirectoryName`；按限定词 token 解析，不依赖顺序，排除 `contrast-*`。优先级：targetsize 48/44/32/256，同尺寸优先 `altform-unplated`；无 targetsize 用 scale-200；基名最后；再回退同目录 `AppList.*`。
+- 主进程不直接调 COM：把待提取任务（id、Shell 路径、输出 PNG）写成临时 JSON，起一次 `powershell.exe` 批量调 `SHCreateItemFromParsingName` + `IShellItemImageFactory::GetImage`（`BIGGERSIZEOK | ICONONLY | RESIZETOFIT`，256×256），逐行回传 `PGICON` 结果；PNG 存到 `<data>/icons/start_<id>.png`、`store_<hash>.png` 或 `green_<id>.png`。
 - 图标通过 `pg-icon://icon/<encodeURIComponent(appId)>?v=<mtime>` 自定义协议加载，协议按数据库 `icon_file` 找文件；响应带长缓存，图标文件变化时 URL 版本变化。
 - 缓存文件名去掉 Windows 非法字符并带来源前缀：start 存为 `icons/start_<id>.png`，Store `store:<hash>` 存为 `icons/store_<hash>.png`，green 存为 `icons/green_<id>.png`，不能直接当文件名（NTFS 会变成 ADS）。
-- 缓存按目标 exe、IconLocation、快捷方式 `.lnk` 的 mtime 判断；命中时只 stat，不调用 `getFileIcon`。
-- 提取失败写同名 `.miss`，源文件不变时不重试；提取过程抛异常也写 `.miss`（内容固定为 `error`），设置页统计与 Toast 失败数口径一致，且下一轮增量更新会重试。Store 应用没有可用图标资源（stub 包）时写 `.miss`（内容 `unavailable`）并计入失败，不再长期显示为待缓存。成功后正常写 PNG。
-- 并发 8；设置页显示「已处理 N/M · 新增 X · 复用 Y · 失败 Z」。
+- 缓存按目标 exe、IconLocation、快捷方式 `.lnk` 的 mtime 判断；命中时只 stat，不调用 Shell。Store stub 包没有可读资源，源 mtime 记为 0，`.miss` 内容为 `0`，源变为可读后会自动重试。
+- 提取失败写同名 `.miss`，源文件不变时不重试；提取过程抛异常也写 `.miss`（内容固定为 `error`），设置页统计与 Toast 失败数口径一致，且下一轮增量更新会重试。Shell 失败后先兜底（start / green 用 `app.getFileIcon`，store 用清单 Logo），都失败才写 `.miss`。成功写 PNG 时清掉旧 `.miss`，避免缓存与失败同时计入。
+- Shell 批量提取一次完成；只在失败项上串行兜底。设置页进度显示「提取图标 done/total」。
 - 不在 SQLite 里存 BLOB。
 
 ### 4.4 增量与缺失
@@ -361,7 +361,7 @@ WHERE a.status = 'active'
 
 说明：
 
-- 开始菜单 `.lnk` 用 Electron `shell.readShortcutLink` 解析；图标用 `app.getFileIcon`，不引图像库；ID 用 `node:crypto`。
+- 开始菜单 `.lnk` 用 Electron `shell.readShortcutLink` 解析；图标用一次 PowerShell 批量调 Shell `IShellItemImageFactory`，不引图像库；ID 用 `node:crypto`。
 - SQLite 用 Node 内置 `node:sqlite`（Electron 45 自带 Node 24），无原生依赖、不需要 electron-rebuild。
 - 不引路由、Pinia、组件库、数据库 ORM。
 - 状态放 `reactive`；组件间用 props / emit，不建全局 store。
@@ -433,7 +433,7 @@ WHERE a.status = 'active'
 - Playwright 启动 Electron 用 `args: ["."]`，不要传 `out/main/main.js`，否则 `app.getAppPath()` 指向错误目录、preload 拼接失败。
 - MSI 的 advertised shortcut 目标可能落在 `C:\Windows\Installer\` 下，这是正常的；不要因此丢弃，启动仍用 `.lnk`。
 - 已忽略与去重的判断边界见 [算法设计.md](./算法设计.md)，这里只记录落地坑，不重复规则。
-- `app.getFileIcon` 必须在 `app.whenReady()` 后调用；图标失败只记日志，不阻断扫描。
+- Shell 提取走 PowerShell 子进程，不依赖 `app.whenReady()`；`app.getFileIcon` 只作兜底，必须在 `app.whenReady()` 后调用；图标失败只记日志，不阻断扫描。
 - renderer 不能 import 任何 `node:` 模块；搜索、计数、名称清理等纯函数放 `src/lib`，主进程与渲染进程共用。
 - 精简系统可能没有公共开始菜单目录；目录不存在时跳过并记 info 日志，不报错。
 

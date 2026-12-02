@@ -38,7 +38,7 @@
 - 应用分类：`status` 只表示 `active / missing`；`entry_type` 表示 `app / uninstaller / installer / system`；`source` 表示 `start / store / green`。卸载器、安装器、系统工具只改 `entry_type`，不计入应用与缺失。Store 收 `SignatureKind` 为 `Store` / `Developer` 的应用，其他打包应用进已忽略「Store 自动忽略应用」。绿色软件由用户在设置页选择目录（最多 5 个），扫描最多 3 层、单目录最多 1000 个 `.exe`，跳过符号链接，不做名称过滤；不想要的应用手动忽略，移除目录需确认并硬删该目录下应用。
 - 缺失应用是用户可清理的数据库记录：支持逐个 / 批量 / 全部硬删，同时删除分组归属与备注；不删除磁盘文件，删除前必须确认。
 - 开始菜单扫描根目录是 `Start Menu` 本身，不是 `Start Menu\Programs`：根级 `.lnk`（如 SumatraPDF）必须纳入，`Programs` 子目录递归覆盖。
-- 图标提取与扫描分离：扫描只读 `<data>/icons` 已有缓存，不提取图标；提取只在设置页手动触发，只区分增量与全量，固定处理 start / store / green 三个来源，不再是用户可选项；`store` 取清单 Logo，`green` 直接取所选目录的 exe 图标。
+- 图标提取与扫描分离：扫描只读 `<data>/icons` 已有缓存，不提取图标；提取只在设置页手动触发，只区分增量与全量，固定处理 start / store / green 三个来源，不再是用户可选项；图标统一用 Windows Shell `IShellItemImageFactory` 批量提取（start 用 IconLocation / 目标 exe，green 用 exe，store 用 `shell:AppsFolder\<AUMID>`），Shell 失败才回退清单 Logo / `app.getFileIcon`。
 - 行组件命名：通用布局用 `RowLayout`，领域行用 `AppRow` / `IgnoredShortcutRow` / `ManualIgnoredAppRow`，不再使用 `ListRow` / `AppListRow`。
 
 ## 文档分工
