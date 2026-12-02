@@ -15,6 +15,8 @@ if (-not $OutDir) { $OutDir = Join-Path (Split-Path -Parent $PSCommandPath) '..\
 Add-Type -AssemblyName System.Drawing
 Add-Type -TypeDefinition @'
 using System;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 public static class ShellIconExtractor
@@ -37,6 +39,29 @@ public static class ShellIconExtractor
         SCALEUP = 0x100
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFOHEADER
+    {
+        public uint biSize;
+        public int biWidth;
+        public int biHeight;
+        public ushort biPlanes;
+        public ushort biBitCount;
+        public uint biCompression;
+        public uint biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public uint biClrUsed;
+        public uint biClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFO
+    {
+        public BITMAPINFOHEADER bmiHeader;
+        public uint bmiColors;
+    }
+
     [ComImport]
     [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -55,6 +80,15 @@ public static class ShellIconExtractor
     [DllImport("gdi32.dll")]
     static extern bool DeleteObject(IntPtr hObject);
 
+    [DllImport("gdi32.dll")]
+    static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartScan, uint cScanLines, byte[] lpvBits, ref BITMAPINFO lpbi, uint uUsage);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
     public static string Save(string path, int size, string outFile)
     {
         var iid = typeof(IShellItemImageFactory).GUID;
@@ -66,9 +100,26 @@ public static class ShellIconExtractor
         if (hbitmap == IntPtr.Zero) throw new InvalidOperationException("GetImage returned 0");
         try
         {
-            using (var bmp = System.Drawing.Image.FromHbitmap(hbitmap))
+            // Image.FromHbitmap 会丢掉 alpha，把透明区域写成不透明黑色；这里用 GetDIBits 保留 32bpp 像素
+            var bmi = new BITMAPINFO();
+            bmi.bmiHeader.biSize = (uint)Marshal.SizeOf(typeof(BITMAPINFOHEADER));
+            bmi.bmiHeader.biWidth = size;
+            bmi.bmiHeader.biHeight = -size;
+            bmi.bmiHeader.biPlanes = 1;
+            bmi.bmiHeader.biBitCount = 32;
+            bmi.bmiHeader.biCompression = 0;
+            var pixels = new byte[size * size * 4];
+            IntPtr hdc = GetDC(IntPtr.Zero);
+            int lines;
+            try { lines = GetDIBits(hdc, hbitmap, 0, (uint)size, pixels, ref bmi, 0); }
+            finally { ReleaseDC(IntPtr.Zero, hdc); }
+            if (lines == 0) throw new InvalidOperationException("GetDIBits returned 0");
+            using (var bmp = new Bitmap(size, size, PixelFormat.Format32bppArgb))
             {
-                bmp.Save(outFile, System.Drawing.Imaging.ImageFormat.Png);
+                var data = bmp.LockBits(new Rectangle(0, 0, size, size), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                try { Marshal.Copy(pixels, 0, data.Scan0, pixels.Length); }
+                finally { bmp.UnlockBits(data); }
+                bmp.Save(outFile, ImageFormat.Png);
                 return string.Format("{0}x{1}", bmp.Width, bmp.Height);
             }
         }
