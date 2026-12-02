@@ -340,6 +340,14 @@ export async function extractIcons(
         }
       } catch (error) {
         failed += 1;
+        /* 异常也写 .miss，让设置页「缓存失败」与 Toast 失败数口径一致；
+           内容用固定串而非源文件 mtime，下一轮增量更新仍会重试 */
+        try {
+          // eslint-disable-next-line no-await-in-loop -- 失败标记也按顺序写
+          await writeFile(missPath, "error", "utf8");
+        } catch {
+          /* 写标记失败不阻断其余候选 */
+        }
         const failedPath = isStoreCandidate(candidate)
           ? candidate.sourcePath
           : isGreenCandidate(candidate)

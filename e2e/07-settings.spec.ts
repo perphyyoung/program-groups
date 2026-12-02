@@ -9,39 +9,30 @@ test("设置页按需更新图标缓存，支持全量重建", async ({ slot }) 
   await expect(page.getByRole("row", { name: "测试应用", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await expect(page.getByRole("heading", { name: "图标缓存", exact: true })).toBeVisible();
-  /* 只有增量 / 全量两种模式，来源不再由用户选择 */
-  const incremental = page.getByRole("radio", { name: "增量更新", exact: true });
-  const full = page.getByRole("radio", { name: "全量重建", exact: true });
-  await expect(incremental).toBeChecked();
+  /* 来源不再由用户选择：右上角只有全量重建复选框 */
+  const full = page.getByRole("checkbox", { name: "全量重建", exact: true });
   await expect(full).not.toBeChecked();
   const iconRegion = page.getByRole("region", { name: "图标缓存", exact: true });
-  const cacheProgress = iconRegion.getByRole("progressbar", {
-    name: "图标缓存进度",
-    exact: true,
-  });
-  await expect(cacheProgress).toHaveJSProperty("value", 0);
-  await expect(cacheProgress).toHaveJSProperty("max", 1);
+  const statsValues = iconRegion.getByRole("definition");
+  /* 顺序固定：已缓存 / 缓存失败 / 未缓存 */
+  await expect(statsValues).toHaveText(["0", "0", "1"]);
   await expect(page.getByRole("button", { name: "刷新", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "更新图标缓存", exact: true }).click();
   await expect(page.getByText(/^图标缓存已更新：新增 1，复用 0，失败 0$/u)).toBeVisible();
-  await expect(cacheProgress).toHaveJSProperty("value", 1);
+  await expect(statsValues).toHaveText(["1", "0", "0"]);
 
   await page.getByRole("button", { name: "未分组", exact: true }).click();
   const icon = page.getByRole("img", { name: "测试应用", exact: true });
   await expect(icon).toHaveAttribute("src", /^pg-icon:\/\//u);
 
   await page.getByRole("button", { name: "设置", exact: true }).click();
-  /* 单选框视觉隐藏，点可见的标签文字切换 */
-  await page
-    .getByRole("group", { name: "更新方式", exact: true })
-    .getByText("全量重建", { exact: true })
-    .click();
-  await expect(full).toBeChecked();
-  await expect(incremental).not.toBeChecked();
+  await full.check();
+  await expect(page.getByRole("button", { name: "重建图标缓存", exact: true })).toBeVisible();
   const legacy = join(slot.appData, "icons", "start_legacy.png");
   writeFileSync(legacy, "old");
   await page.getByRole("button", { name: "重建图标缓存", exact: true }).click();
   await expect(page.getByText(/^图标缓存已更新：新增 1，复用 0，失败 0$/u)).toBeVisible();
+  await expect(statsValues).toHaveText(["1", "0", "0"]);
   await expect.poll(() => existsSync(legacy)).toBe(false);
 });

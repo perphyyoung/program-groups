@@ -19,18 +19,12 @@ const emit = defineEmits<{
   importBackup: [];
 }>();
 
-type UpdateMode = "incremental" | "full";
-const mode = ref<UpdateMode>("incremental");
+const fullRebuild = ref(false);
 const stats = computed(() => props.settings?.stats ?? null);
-const missing = computed(() =>
-  stats.value ? Math.max(0, stats.value.total - stats.value.cached) : 0,
+const uncached = computed(() =>
+  stats.value ? Math.max(0, stats.value.total - stats.value.cached - stats.value.failed) : 0,
 );
-const percent = computed(() => {
-  if (!stats.value || stats.value.total === 0) return 0;
-  return Math.round((stats.value.cached / stats.value.total) * 100);
-});
 const canUpdate = computed(() => !props.busy);
-const fullRebuild = computed(() => mode.value === "full");
 
 function startUpdate(): void {
   if (!canUpdate.value) return;
@@ -106,93 +100,67 @@ function startUpdate(): void {
           <h2 id="settings-icon-title" class="text-sm font-semibold text-slate-100">图标缓存</h2>
           <p class="mt-1 text-sm text-slate-400">扫描只读取已缓存图标，提取单独进行。</p>
         </div>
-        <button
-          type="button"
-          class="h-9 min-w-[128px] shrink-0 rounded-lg border border-slate-600/70 bg-white/5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
-          :disabled="!canUpdate"
-          :aria-busy="busy"
-          @click="startUpdate"
-        >
-          {{ busy ? "更新中…" : fullRebuild ? "重建图标缓存" : "更新图标缓存" }}
-        </button>
+        <div class="flex shrink-0 items-center gap-3">
+          <div class="flex items-center gap-1.5">
+            <label class="flex w-fit cursor-pointer items-center gap-2 text-sm text-slate-300">
+              <input
+                v-model="fullRebuild"
+                type="checkbox"
+                class="size-4 accent-indigo-500"
+                :disabled="busy"
+              />
+              全量重建
+            </label>
+            <span class="group relative inline-flex">
+              <button
+                type="button"
+                aria-label="全量重建说明"
+                aria-describedby="icon-full-rebuild-tip"
+                class="flex size-4 items-center justify-center rounded-full border border-slate-600/70 text-xs leading-none text-slate-400 transition hover:border-slate-500 hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-400"
+              >
+                ?
+              </button>
+              <span
+                id="icon-full-rebuild-tip"
+                role="tooltip"
+                class="pointer-events-none absolute right-0 top-full z-10 mt-1.5 hidden whitespace-nowrap rounded-md border border-white/10 bg-[#151b25] px-2 py-1 text-xs text-slate-300 shadow-xl group-hover:block group-focus-within:block"
+              >
+                删除旧图标后重新提取全部来源，耗时更长
+              </span>
+            </span>
+          </div>
+          <button
+            type="button"
+            class="h-9 min-w-[128px] shrink-0 rounded-lg border border-slate-600/70 bg-white/5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="!canUpdate"
+            :aria-busy="busy"
+            @click="startUpdate"
+          >
+            {{ busy ? "更新中…" : fullRebuild ? "重建图标缓存" : "更新图标缓存" }}
+          </button>
+        </div>
       </div>
 
-      <fieldset
-        class="mt-5 flex flex-wrap items-center gap-3 border-t border-white/10 pt-4"
-        :disabled="busy"
-      >
-        <legend class="sr-only">更新方式</legend>
-        <div class="inline-flex items-center gap-0.5 rounded-lg bg-white/5 p-0.5">
-          <label
-            class="relative flex cursor-pointer items-center rounded-md px-3 py-1.5 text-sm transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-400"
-            :class="
-              mode === 'incremental'
-                ? 'bg-indigo-500/15 text-indigo-100'
-                : 'text-slate-400 hover:text-slate-200'
-            "
-          >
-            <input
-              v-model="mode"
-              type="radio"
-              name="icon-update-mode"
-              value="incremental"
-              class="sr-only"
-              :disabled="busy"
-            />
-            增量更新
-          </label>
-          <label
-            class="relative flex cursor-pointer items-center rounded-md px-3 py-1.5 text-sm transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-indigo-400"
-            :class="
-              mode === 'full'
-                ? 'bg-indigo-500/15 text-indigo-100'
-                : 'text-slate-400 hover:text-slate-200'
-            "
-          >
-            <input
-              v-model="mode"
-              type="radio"
-              name="icon-update-mode"
-              value="full"
-              class="sr-only"
-              :disabled="busy"
-            />
-            全量重建
-          </label>
-        </div>
-        <p class="text-sm text-slate-500">
-          {{ fullRebuild ? "删除旧图标后重新提取全部来源。" : "只补齐尚未缓存的图标。" }}
-        </p>
-      </fieldset>
-
-      <div class="mt-4 grid grid-cols-3 gap-4 border-b border-white/10 pb-4">
+      <dl class="mt-5 grid grid-cols-3 gap-4 border-t border-white/10 pt-4">
         <div>
-          <div class="text-xs text-slate-400">已缓存</div>
-          <div class="mt-1 text-2xl font-semibold tabular-nums text-slate-100">
+          <dt class="text-xs text-slate-400">已缓存</dt>
+          <dd class="mt-1 text-2xl font-semibold tabular-nums text-slate-100">
             {{ stats ? stats.cached : "—" }}
-          </div>
+          </dd>
         </div>
         <div>
-          <div class="text-xs text-slate-400">未缓存</div>
-          <div class="mt-1 text-2xl font-semibold tabular-nums text-slate-100">
-            {{ stats ? missing : "—" }}
-          </div>
+          <dt class="text-xs text-slate-400" title="提取失败，源文件未变前不会重试">缓存失败</dt>
+          <dd class="mt-1 text-2xl font-semibold tabular-nums text-rose-300">
+            {{ stats ? stats.failed : "—" }}
+          </dd>
         </div>
         <div>
-          <div class="text-xs text-slate-400">覆盖率</div>
-          <div class="mt-1 text-2xl font-semibold tabular-nums text-slate-100">
-            {{ stats ? `${percent}%` : "—" }}
-          </div>
+          <dt class="text-xs text-slate-400" title="尚未尝试提取">未缓存</dt>
+          <dd class="mt-1 text-2xl font-semibold tabular-nums text-slate-100">
+            {{ stats ? uncached : "—" }}
+          </dd>
         </div>
-      </div>
-
-      <progress
-        v-if="stats && stats.total > 0"
-        aria-label="图标缓存进度"
-        :value="stats.cached"
-        :max="stats.total"
-        class="mt-4 h-1.5 w-full appearance-none overflow-clip rounded-full border-0 bg-white/10 [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-indigo-500"
-      ></progress>
+      </dl>
 
       <p
         v-if="busy && progress"

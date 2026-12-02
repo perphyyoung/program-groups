@@ -9,7 +9,6 @@ import type {
   EntryType,
   GroupSortDirection,
   GroupSortMode,
-  IconCacheStat,
   ScanSummary,
   ScannedApp,
 } from "../src/lib/types";
@@ -449,8 +448,8 @@ export function clearIconFiles(): void {
   requireDb().prepare("UPDATE apps SET icon_file = NULL WHERE icon_file IS NOT NULL").run();
 }
 
-/** 可提取图标的活跃应用统计，三个来源合计 */
-export function countIconStats(): IconCacheStat {
+/** 可提取图标的活跃应用统计，三个来源合计；失败数由主进程结合 .miss 文件补齐 */
+export function countIconStats(): { cached: number; total: number } {
   const row = requireDb()
     .prepare(
       "SELECT COUNT(*) AS total, COUNT(icon_file) AS cached FROM apps WHERE status = 'active' AND entry_type = 'app'",

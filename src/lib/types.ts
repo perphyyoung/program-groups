@@ -110,6 +110,8 @@ export interface ScanSummary {
 
 export interface IconCacheStat {
   cached: number;
+  /** 提取失败且源文件未变、暂时不会重试的数量 */
+  failed: number;
   total: number;
 }
 

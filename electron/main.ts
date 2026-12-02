@@ -16,6 +16,7 @@ import { rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { join, extname, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { iconMissFileForId } from "../src/lib/icon-files";
 import {
   addMembers,
   backupStats,
@@ -627,9 +628,15 @@ ipcMain.handle("recent:setWindowDays", (_event, days: unknown) =>
 );
 
 ipcMain.handle("icons:settings", () =>
-  handleIpc("icons:settings", (): IconSettings => ({
-    stats: countIconStats(),
-  })),
+  handleIpc("icons:settings", (): IconSettings => {
+    const base = countIconStats();
+    let failed = 0;
+    for (const item of listActiveApps()) {
+      if (item.iconFile) continue;
+      if (existsSync(join(dataRoot(), iconMissFileForId(item.id, item.source)))) failed += 1;
+    }
+    return { stats: { ...base, failed } };
+  }),
 );
 
 ipcMain.handle("icons:update", (event, options: unknown) =>
