@@ -7,6 +7,7 @@
 - 当前项目的框架为 electron，跨项目通用规则中的 tauri/rust 部分可忽略
 - 不要自动执行 pnpm release
 - 跑 e2e 前必须先过 lint 和 type-check：`pnpm lint && pnpm type-check` 通过后才跑 `pnpm e2e`
+- 临时文件写入 temp 目录，git 会忽略；评估后认为后续还会用到的脚本，移入 scripts 目录，纳入版本管理
 
 ## 教训
 
