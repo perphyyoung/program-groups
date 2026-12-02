@@ -7,7 +7,6 @@ import type {
   GroupSortDirection,
   GroupSortMode,
   IconSettings,
-  IconSource,
   IconUpdateOptions,
   IconUpdateProgress,
   IconUpdateResult,
@@ -31,8 +30,6 @@ contextBridge.exposeInMainWorld("api", {
   backupApplyImport: (filePath: string): Promise<{ apps: number; groups: number }> =>
     ipcRenderer.invoke("backup:applyImport", filePath),
   iconSettings: (): Promise<IconSettings> => ipcRenderer.invoke("icons:settings"),
-  setIconSources: (sources: IconSource[]): Promise<void> =>
-    ipcRenderer.invoke("icons:setSources", sources),
   updateIcons: (options: IconUpdateOptions): Promise<IconUpdateResult> =>
     ipcRenderer.invoke("icons:update", options),
   listGreenDirs: (): Promise<GreenDirEntry[]> => ipcRenderer.invoke("green:list"),

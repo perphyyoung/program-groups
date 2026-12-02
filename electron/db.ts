@@ -9,8 +9,7 @@ import type {
   EntryType,
   GroupSortDirection,
   GroupSortMode,
-  IconCacheStats,
-  IconSource,
+  IconCacheStat,
   ScanSummary,
   ScannedApp,
 } from "../src/lib/types";
@@ -450,50 +449,14 @@ export function clearIconFiles(): void {
   requireDb().prepare("UPDATE apps SET icon_file = NULL WHERE icon_file IS NOT NULL").run();
 }
 
-/** 可提取图标的活跃应用按来源统计 */
-export function countIconStats(): IconCacheStats {
-  const rows = requireDb()
+/** 可提取图标的活跃应用统计，三个来源合计 */
+export function countIconStats(): IconCacheStat {
+  const row = requireDb()
     .prepare(
-      "SELECT source, COUNT(*) AS total, COUNT(icon_file) AS cached FROM apps WHERE status = 'active' AND entry_type = 'app' GROUP BY source",
+      "SELECT COUNT(*) AS total, COUNT(icon_file) AS cached FROM apps WHERE status = 'active' AND entry_type = 'app'",
     )
-    .all() as unknown as { source: string; total: number; cached: number }[];
-  const stats: IconCacheStats = {
-    start: { cached: 0, total: 0 },
-    store: { cached: 0, total: 0 },
-    green: { cached: 0, total: 0 },
-  };
-  for (const row of rows) {
-    if (row.source === "start" || row.source === "store" || row.source === "green") {
-      stats[row.source] = { cached: Number(row.cached), total: Number(row.total) };
-    }
-  }
-  return stats;
-}
-
-const ICON_SOURCES_KEY = "icon_sources";
-
-export function isIconSource(value: unknown): value is IconSource {
-  return value === "start" || value === "store" || value === "green";
-}
-
-export function getIconSources(): IconSource[] {
-  const row = requireDb().prepare("SELECT value FROM meta WHERE key = ?").get(ICON_SOURCES_KEY) as
-    | { value: string }
-    | undefined;
-  if (!row) return ["start"];
-  const selected = row.value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(isIconSource);
-  return selected.length > 0 ? Array.from(new Set(selected)) : ["start"];
-}
-
-export function setIconSources(sources: IconSource[]): void {
-  requireDb()
-    .prepare(
-      "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    )
-    .run(ICON_SOURCES_KEY, sources.join(","));
+    .get() as unknown as { total: number; cached: number } | undefined;
+  return { cached: Number(row?.cached ?? 0), total: Number(row?.total ?? 0) };
 }
 
 const GREEN_DIRS_KEY = "green_dirs";

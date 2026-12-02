@@ -44,7 +44,6 @@ import type {
   GroupSortDirection,
   GroupSortMode,
   IconSettings,
-  IconSource,
   IconUpdateProgress,
   IgnoredItem,
   IgnoreReason,
@@ -886,18 +885,6 @@ async function confirmAction(): Promise<void> {
   }
 }
 
-async function setIconSources(sources: IconSource[]): Promise<void> {
-  const previous = iconSettings.value;
-  if (!previous) return;
-  iconSettings.value = { ...previous, sources };
-  try {
-    await window.api.setIconSources(sources);
-  } catch (error) {
-    iconSettings.value = previous;
-    showToast(`保存图标来源失败：${errorMessage(error)}`, "error");
-  }
-}
-
 const backupWorking = ref(false);
 
 async function exportBackup(): Promise<void> {
@@ -940,17 +927,10 @@ async function importBackup(): Promise<void> {
 
 async function updateIcons(force: boolean): Promise<void> {
   if (iconUpdating.value) return;
-  const sources: IconSource[] = force
-    ? ["start", "store", "green"]
-    : Array.from(iconSettings.value?.sources ?? ["start"]);
-  if (sources.length === 0) {
-    showToast("请至少选择一个图标来源", "error");
-    return;
-  }
   iconUpdating.value = true;
   iconProgress.value = null;
   try {
-    const result = await window.api.updateIcons({ force, sources });
+    const result = await window.api.updateIcons({ force });
     await load();
     await loadIconSettings();
     showToast(
@@ -1312,7 +1292,6 @@ onBeforeUnmount(() => {
             :green-dirs="greenDirs"
             :backup-busy="backupWorking || scanning || iconUpdating"
             @update="updateIcons"
-            @sources-change="setIconSources"
             @pick-green="pickGreenDir"
             @remove-green="requestRemoveGreen"
             @export-backup="exportBackup"

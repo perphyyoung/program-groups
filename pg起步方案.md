@@ -176,8 +176,8 @@ WHERE a.status = 'active'
 
 - 图标源优先级：快捷方式 `IconLocation` → 目标 exe → `.lnk` 兜底。不能直接把 `.lnk` 当图标源，Windows 会返回通用快捷方式图标，而不是目标程序图标。
 - 扫描与提取分离：扫描只检查 `<data>/icons/<source>_<id>.png` 是否存在，写入 `icon_file`；不 stat 源文件、不提取、不写 `.miss`。
-- 提取只在设置页手动触发：默认增量，只补缺失和源文件已变化的图标，失败保留旧图标；勾选「全量重建」时忽略来源勾选，固定处理 start + store + green，旧 `<data>/icons` 先改名腾出目录、后台删除并清空数据库图标引用，再重新提取，失败写 `.miss`，不保留旧图标。
-- 设置页「图标来源」控制提取范围：`start` / `store` / `green`；默认只勾 `start`，选择写入 `meta.icon_sources`。`green` 取所选目录里的 exe。
+- 提取只在设置页手动触发，只区分增量与全量：默认增量，只补缺失和源文件已变化的图标，失败保留旧图标；选中「全量重建」时固定处理 start + store + green，旧 `<data>/icons` 先改名腾出目录、后台删除并清空数据库图标引用，再重新提取，失败写 `.miss`，不保留旧图标。
+- 图标来源不再是用户可选项，三个来源固定参与提取；设置页只显示合计统计。`green` 取所选目录里的 exe。
 - Store 图标不解析 AUMID：读 `Get-AppxPackageManifest` 的 `Square44x44Logo`，目录用 `[IO.Path]::GetDirectoryName`；按限定词 token 解析，不依赖顺序，排除 `contrast-*`。优先级：targetsize 48/44/32/256，同尺寸优先 `altform-unplated`；无 targetsize 用 scale-200；基名最后；再回退同目录 `AppList.*`。
 - 主进程用 `app.getFileIcon(source, { size: 'large' })` 取图标；Windows 下 `large` 只有 32×32。`toPNG()` 存到 `<data>/icons/start_<id>.png`、`store_<hash>.png` 或 `green_<id>.png`。
 - 图标通过 `pg-icon://icon/<encodeURIComponent(appId)>?v=<mtime>` 自定义协议加载，协议按数据库 `icon_file` 找文件；响应带长缓存，图标文件变化时 URL 版本变化。
@@ -303,9 +303,8 @@ WHERE a.status = 'active'
 | `library:scan` | — | `ScanSummary`（只读图标缓存，不返回图标状态） |
 | `library:scanGreen` | — | `ScanSummary`，只扫绿色软件目录，不动 start / store |
 | `missing:delete` | `ids` | `number`，只删 `status = 'missing'` 的应用；级联归属并清理备注 |
-| `icons:settings` | — | `{ sources: IconSource[]; stats: Record<IconSource, { cached; total }> }`，默认仅 `start` |
-| `icons:setSources` | `sources` | `void`，写入 `meta.icon_sources` |
-| `icons:update` | `{ force, sources }` | `{ extracted, cached, failed, force }`，按来源增量提取；`force` 全量重建 |
+| `icons:settings` | — | `{ stats: { cached; total } }`，三个来源合计 |
+| `icons:update` | `{ force }` | `{ extracted, cached, failed, force }`，增量补齐或全量重建，固定处理三个来源 |
 | `green:list` | — | `{ dir, count }[]`，绿色软件目录与各自应用数（最多 5 个） |
 | `green:pick` | — | 打开目录选择框，拒绝盘符根；返回 `{ dir, count }[]` |
 | `green:remove` | `dir` | `{ dirs: { dir, count }[]; deleted: number }`，硬删该目录下应用 |

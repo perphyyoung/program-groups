@@ -9,9 +9,11 @@ test("设置页按需更新图标缓存，支持全量重建", async ({ slot }) 
   await expect(page.getByRole("row", { name: "测试应用", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await expect(page.getByRole("heading", { name: "图标缓存", exact: true })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "start", exact: true })).toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "store", exact: true })).not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: "green", exact: true })).not.toBeChecked();
+  /* 只有增量 / 全量两种模式，来源不再由用户选择 */
+  const incremental = page.getByRole("radio", { name: "增量更新", exact: true });
+  const full = page.getByRole("radio", { name: "全量重建", exact: true });
+  await expect(incremental).toBeChecked();
+  await expect(full).not.toBeChecked();
   const iconRegion = page.getByRole("region", { name: "图标缓存", exact: true });
   const cacheProgress = iconRegion.getByRole("progressbar", {
     name: "图标缓存进度",
@@ -30,11 +32,13 @@ test("设置页按需更新图标缓存，支持全量重建", async ({ slot }) 
   await expect(icon).toHaveAttribute("src", /^pg-icon:\/\//u);
 
   await page.getByRole("button", { name: "设置", exact: true }).click();
-  await expect(page.getByText(/^图标缓存已更新/u)).toBeHidden();
-  const force = page.getByRole("checkbox", { name: "全量重建", exact: true });
-  await force.check();
-  await expect(page.getByRole("checkbox", { name: "start", exact: true })).toBeDisabled();
-  await expect(page.getByRole("checkbox", { name: "store", exact: true })).toBeDisabled();
+  /* 单选框视觉隐藏，点可见的标签文字切换 */
+  await page
+    .getByRole("group", { name: "更新方式", exact: true })
+    .getByText("全量重建", { exact: true })
+    .click();
+  await expect(full).toBeChecked();
+  await expect(incremental).not.toBeChecked();
   const legacy = join(slot.appData, "icons", "start_legacy.png");
   writeFileSync(legacy, "old");
   await page.getByRole("button", { name: "重建图标缓存", exact: true }).click();

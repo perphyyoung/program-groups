@@ -38,7 +38,7 @@ test("绿色软件目录：全部 exe 收录，可手动忽略并提取图标", 
     await expect(page.getByText(greenDir, { exact: true })).toBeVisible();
     await expect(page.getByText("1 / 5", { exact: true })).toBeVisible();
 
-    await page.getByRole("checkbox", { name: "green", exact: true }).check();
+    /* 增量更新已覆盖全部来源，无需再勾选 green */
     await page.getByRole("button", { name: "更新图标缓存", exact: true }).click();
     await expect(page.getByText(/^图标缓存已更新：新增 3，复用 0，失败 0$/u)).toBeVisible();
 

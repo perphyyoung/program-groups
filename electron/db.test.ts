@@ -100,13 +100,13 @@ describe("database", () => {
 
   it("图标缓存：只更新已存在应用，统计跟随", () => {
     reconcile([app("a", "看图王"), app("b", "VLC")], "2026-11-20T00:00:00.000Z");
-    expect(countIconStats().start).toEqual({ cached: 0, total: 2 });
+    expect(countIconStats()).toEqual({ cached: 0, total: 2 });
     expect(setIconFiles([{ id: "a", iconFile: "icons/a.png" }])).toBe(1);
-    expect(countIconStats().start).toEqual({ cached: 1, total: 2 });
+    expect(countIconStats()).toEqual({ cached: 1, total: 2 });
     expect(listActiveApps().find((item) => item.id === "a")?.iconFile).toBe("icons/a.png");
     expect(setIconFiles([{ id: "missing", iconFile: "icons/x.png" }])).toBe(0);
     clearIconFiles();
-    expect(countIconStats().start).toEqual({ cached: 0, total: 2 });
+    expect(countIconStats()).toEqual({ cached: 0, total: 2 });
     expect(listActiveApps().find((item) => item.id === "a")?.iconFile).toBeNull();
   });
 
@@ -121,9 +121,9 @@ describe("database", () => {
 
   it("green 来源计入图标统计", () => {
     reconcile([{ ...app("g", "绿色工具"), source: "green" }], "2026-11-20T00:00:00.000Z");
-    expect(countIconStats().green).toEqual({ cached: 0, total: 1 });
+    expect(countIconStats()).toEqual({ cached: 0, total: 1 });
     expect(setIconFiles([{ id: "g", iconFile: "icons/green_g.png" }])).toBe(1);
-    expect(countIconStats().green).toEqual({ cached: 1, total: 1 });
+    expect(countIconStats()).toEqual({ cached: 1, total: 1 });
   });
 
   it("移除绿色目录：只删该目录下应用、备注与归属", () => {

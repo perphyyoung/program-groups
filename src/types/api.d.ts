@@ -6,7 +6,6 @@ import type {
   GroupSortDirection,
   GroupSortMode,
   IconSettings,
-  IconSource,
   IconUpdateOptions,
   IconUpdateProgress,
   IconUpdateResult,
@@ -26,7 +25,6 @@ export interface Api {
   backupPickImport(): Promise<{ filePath: string; stats: BackupStats } | null>;
   backupApplyImport(filePath: string): Promise<{ apps: number; groups: number }>;
   iconSettings(): Promise<IconSettings>;
-  setIconSources(sources: IconSource[]): Promise<void>;
   updateIcons(options: IconUpdateOptions): Promise<IconUpdateResult>;
   listGreenDirs(): Promise<GreenDirEntry[]>;
   pickGreenDir(): Promise<GreenDirEntry[]>;

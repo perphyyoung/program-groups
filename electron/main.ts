@@ -32,10 +32,8 @@ import {
   getGreenDirs,
   getGroupSortDirection,
   getGroupSortMode,
-  getIconSources,
   getRecentWindowDays,
   groupExists,
-  isIconSource,
   listActiveApps,
   listGroups,
   listManualIgnoredIds,
@@ -57,7 +55,6 @@ import {
   setGroupSortMode,
   setGreenDirs,
   setIconFiles,
-  setIconSources,
   setNote,
   setRecentWindowDays,
 } from "./db";
@@ -95,7 +92,6 @@ import type {
   GreenRemoveResult,
   GroupsData,
   IconSettings,
-  IconSource,
   IconUpdateOptions,
   IconUpdateProgress,
   IconUpdateResult,
@@ -382,17 +378,14 @@ async function updateIcons(
 ): Promise<IconUpdateResult> {
   if (scanning) throw new Error("扫描正在进行");
   if (iconUpdating) throw new Error("图标更新正在进行");
-  // 全量重建 = 所有已实现的来源，忽略渲染进程传入的选择
-  const sources: IconSource[] = options.force ? ["start", "store", "green"] : options.sources;
-  if (sources.length === 0) throw new Error("未选择图标来源");
   iconUpdating = true;
   try {
     const sendProgress = (progress: IconUpdateProgress): void => {
       sender.send("icons:progress", progress);
     };
-    const startCandidates = sources.includes("start") ? scanStartMenu().candidates : [];
+    const startCandidates = scanStartMenu().candidates;
     const storeTasks: StoreIconCandidate[] = [];
-    if (sources.includes("store")) {
+    {
       const storeResult = await scanStoreApps(
         (progress) => {
           sendProgress({
@@ -418,14 +411,12 @@ async function updateIcons(
         }
       }
     }
-    const greenTasks: GreenIconCandidate[] = sources.includes("green")
-      ? scanGreenDirs(greenRoots()).apps.map((greenApp) => ({
-          kind: "green",
-          id: greenApp.id,
-          name: greenApp.name,
-          exePath: greenApp.exePath,
-        }))
-      : [];
+    const greenTasks: GreenIconCandidate[] = scanGreenDirs(greenRoots()).apps.map((greenApp) => ({
+      kind: "green",
+      id: greenApp.id,
+      name: greenApp.name,
+      exePath: greenApp.exePath,
+    }));
     const candidates: IconCandidate[] = [...startCandidates, ...storeTasks, ...greenTasks];
     if (options.force) {
       sendProgress({ done: 0, total: 0, detail: "清理旧图标", extracted: 0, cached: 0, failed: 0 });
@@ -492,7 +483,7 @@ async function updateIcons(
     });
     const changed = setIconFiles(files);
     log.info(
-      `[icons] sources=${sources.join(",")} force=${options.force} ` +
+      `[icons] force=${options.force} ` +
         `extracted=${iconResult.extracted} cached=${iconResult.cached} ` +
         `failed=${iconResult.failed} changed=${changed}`,
     );
@@ -637,32 +628,15 @@ ipcMain.handle("recent:setWindowDays", (_event, days: unknown) =>
 
 ipcMain.handle("icons:settings", () =>
   handleIpc("icons:settings", (): IconSettings => ({
-    sources: getIconSources(),
     stats: countIconStats(),
   })),
-);
-
-ipcMain.handle("icons:setSources", (_event, sources: unknown) =>
-  handleIpc("icons:setSources", () => {
-    if (!Array.isArray(sources)) throw new Error("图标来源无效");
-    const selected = sources.filter(isIconSource);
-    if (selected.length === 0 || selected.length !== sources.length) {
-      throw new Error("图标来源无效");
-    }
-    setIconSources(selected);
-  }),
 );
 
 ipcMain.handle("icons:update", (event, options: unknown) =>
   handleIpcAsync("icons:update", () => {
     if (!options || typeof options !== "object") throw new Error("图标更新参数无效");
-    const input = options as { force?: unknown; sources?: unknown };
-    if (!Array.isArray(input.sources)) throw new Error("图标来源无效");
-    const sources = input.sources.filter(isIconSource);
-    if (sources.length === 0 || sources.length !== input.sources.length) {
-      throw new Error("图标来源无效");
-    }
-    return updateIcons(event.sender, { force: input.force === true, sources });
+    const input = options as { force?: unknown };
+    return updateIcons(event.sender, { force: input.force === true });
   }),
 );
 

@@ -1,7 +1,6 @@
 export type AppStatus = "active" | "missing";
 export type EntryType = "app" | "uninstaller" | "installer" | "system";
 export type AppSource = "start" | "store" | "green";
-export type IconSource = AppSource;
 export type AppLaunchKind = "lnk" | "exe" | "aumid";
 
 export interface ScannedApp {
@@ -114,16 +113,12 @@ export interface IconCacheStat {
   total: number;
 }
 
-export type IconCacheStats = Record<IconSource, IconCacheStat>;
-
 export interface IconSettings {
-  sources: IconSource[];
-  stats: IconCacheStats;
+  stats: IconCacheStat;
 }
 
 export interface IconUpdateOptions {
   force: boolean;
-  sources: IconSource[];
 }
 
 export interface IconUpdateResult {
