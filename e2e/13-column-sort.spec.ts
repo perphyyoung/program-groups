@@ -1,7 +1,12 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Page } from "@playwright/test";
-import { clearActiveApps, createFakeShortcuts, createShortcut, refreshLibrary as refresh } from "./e2e-helper";
+import {
+  clearActiveApps,
+  createFakeShortcuts,
+  createShortcut,
+  refreshLibrary as refresh,
+} from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -52,7 +52,10 @@ describe("writeZip / readZipEntry", () => {
       const raw = readFileSync(path);
       /* 找到 pg.db 的中央目录项，改写 CRC 字段模拟损坏 */
       for (let i = 0; i < raw.length - 46; i += 1) {
-        if (raw.readUInt32LE(i) === 0x02014b50 && raw.toString("utf8", i + 46, i + 51) === "pg.db") {
+        if (
+          raw.readUInt32LE(i) === 0x02014b50 &&
+          raw.toString("utf8", i + 46, i + 51) === "pg.db"
+        ) {
           raw.writeUInt32LE(0xdeadbeef, i + 16);
         }
       }

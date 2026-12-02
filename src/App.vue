@@ -1333,7 +1333,9 @@ onBeforeUnmount(() => {
               >
                 <div class="flex flex-col">
                   <table class="w-full border-separate border-spacing-0 text-sm">
-                    <caption class="sr-only">手动忽略</caption>
+                    <caption class="sr-only">
+                      手动忽略
+                    </caption>
                     <colgroup>
                       <col class="w-7" />
                       <col class="w-11" />
@@ -1359,16 +1361,16 @@ onBeforeUnmount(() => {
                         @dragend="onDragEnd"
                         @save-note="saveAppNote(app.id, $event)"
                       >
-                    <template #actions>
-                      <button
-                        type="button"
-                        class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-300 transition hover:border-white/20 hover:bg-white/10"
-                        :aria-label="`取消忽略「${app.name}」`"
-                        @click.stop="restoreManual(app)"
-                      >
-                        取消忽略
-                      </button>
-                    </template>
+                        <template #actions>
+                          <button
+                            type="button"
+                            class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-300 transition hover:border-white/20 hover:bg-white/10"
+                            :aria-label="`取消忽略「${app.name}」`"
+                            @click.stop="restoreManual(app)"
+                          >
+                            取消忽略
+                          </button>
+                        </template>
                       </AppRow>
                     </tbody>
                   </table>
@@ -1389,7 +1391,11 @@ onBeforeUnmount(() => {
                   这些快捷方式指向已收录的应用，可直接删除
                 </p>
                 <table class="w-full border-separate border-spacing-0 text-sm">
-                  <caption class="sr-only">{{ group.label }}</caption>
+                  <caption class="sr-only">
+                    {{
+                      group.label
+                    }}
+                  </caption>
                   <colgroup>
                     <col class="w-7" />
                     <col class="w-11" />
@@ -1456,7 +1462,9 @@ onBeforeUnmount(() => {
                   新增 {{ recentFiltered.added.length }}
                 </div>
                 <table class="w-full border-separate border-spacing-y-1.5 text-sm">
-                  <caption class="sr-only">近期变化 · 新增</caption>
+                  <caption class="sr-only">
+                    近期变化 · 新增
+                  </caption>
                   <colgroup>
                     <col class="w-7" />
                     <col class="w-11" />
@@ -1468,32 +1476,32 @@ onBeforeUnmount(() => {
                   </colgroup>
                   <tbody>
                     <AppRow
-                    v-for="app in recentFiltered.added"
-                    :key="app.id"
-                    :app="app"
-                    :selected="selected.has(app.id)"
-                    :dragging="dragIds.includes(app.id)"
-                    :note="appNote(app.id)"
-                    :group-names="groupNamesOf(app)"
-                    @select="onSelect(app, $event, recentFiltered.added)"
-                    @toggle="toggleSelect(app, recentFiltered.added)"
-                    @run="launch(app)"
-                    @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                    @dragstart="onDragStart(app, $event)"
-                    @dragend="onDragEnd"
-                    @save-note="saveAppNote(app.id, $event)"
-                  >
-                    <template #actions>
-                      <button
-                        type="button"
-                        class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-slate-200"
-                        :aria-label="`手动忽略「${app.name}」`"
-                        @click.stop="manualIgnore(app)"
-                      >
-                        忽略
-                      </button>
-                    </template>
-                  </AppRow>
+                      v-for="app in recentFiltered.added"
+                      :key="app.id"
+                      :app="app"
+                      :selected="selected.has(app.id)"
+                      :dragging="dragIds.includes(app.id)"
+                      :note="appNote(app.id)"
+                      :group-names="groupNamesOf(app)"
+                      @select="onSelect(app, $event, recentFiltered.added)"
+                      @toggle="toggleSelect(app, recentFiltered.added)"
+                      @run="launch(app)"
+                      @contextmenu="openRowMenu($event, appMenuSpec(app))"
+                      @dragstart="onDragStart(app, $event)"
+                      @dragend="onDragEnd"
+                      @save-note="saveAppNote(app.id, $event)"
+                    >
+                      <template #actions>
+                        <button
+                          type="button"
+                          class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-slate-200"
+                          :aria-label="`手动忽略「${app.name}」`"
+                          @click.stop="manualIgnore(app)"
+                        >
+                          忽略
+                        </button>
+                      </template>
+                    </AppRow>
                   </tbody>
                 </table>
               </section>
@@ -1502,7 +1510,9 @@ onBeforeUnmount(() => {
                   恢复 {{ recentFiltered.restored.length }}
                 </div>
                 <table class="w-full border-separate border-spacing-y-1.5 text-sm">
-                  <caption class="sr-only">近期变化 · 恢复</caption>
+                  <caption class="sr-only">
+                    近期变化 · 恢复
+                  </caption>
                   <colgroup>
                     <col class="w-7" />
                     <col class="w-11" />
@@ -1529,7 +1539,9 @@ onBeforeUnmount(() => {
                   缺失 {{ recentFiltered.missing.length }}
                 </div>
                 <table class="w-full border-separate border-spacing-y-1.5 text-sm">
-                  <caption class="sr-only">近期变化 · 缺失</caption>
+                  <caption class="sr-only">
+                    近期变化 · 缺失
+                  </caption>
                   <colgroup>
                     <col class="w-7" />
                     <col class="w-11" />
@@ -1566,7 +1578,11 @@ onBeforeUnmount(() => {
               @command="onSortCommand"
               @click.self="clearSelection"
             >
-              <caption class="sr-only">{{ appListCaption }}</caption>
+              <caption class="sr-only">
+                {{
+                  appListCaption
+                }}
+              </caption>
               <colgroup>
                 <col class="w-7" />
                 <col class="w-11" />
@@ -1614,7 +1630,9 @@ onBeforeUnmount(() => {
             >
               <div class="px-3 py-2 text-xs text-slate-500">已忽略项</div>
               <table class="w-full border-separate border-spacing-0 text-sm">
-                <caption class="sr-only">已忽略项列表</caption>
+                <caption class="sr-only">
+                  已忽略项列表
+                </caption>
                 <colgroup>
                   <col class="w-7" />
                   <col class="w-11" />

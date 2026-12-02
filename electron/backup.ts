@@ -55,8 +55,7 @@ function crc32(data: Uint8Array): number {
 function dosTimestamp(date: Date): { dosTime: number; dosDate: number } {
   return {
     dosTime: (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1),
-    dosDate:
-      ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
+    dosDate: ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate(),
   };
 }
 

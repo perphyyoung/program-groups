@@ -21,8 +21,7 @@ function app(id: string, name: string = id, overrides: Partial<AppEntry> = {}): 
   };
 }
 
-const noteOf = (entry: AppEntry) =>
-  ({ b: "笔记乙", c: "笔记甲" })[entry.id as "b" | "c"];
+const noteOf = (entry: AppEntry) => ({ b: "笔记乙", c: "笔记甲" })[entry.id as "b" | "c"];
 
 describe("cycleAppSort", () => {
   it("原序 → 升序 → 降序 → 原序循环", () => {
@@ -58,12 +57,12 @@ describe("sortAppEntries", () => {
 
   it("备注空值按空串参与比较", () => {
     const list = [app("a"), app("b"), app("c")];
-    expect(sortAppEntries(list, { key: "note", dir: "asc" }, noteOf).map((item) => item.id)).toEqual(
-      ["a", "c", "b"],
-    );
-    expect(sortAppEntries(list, { key: "note", dir: "desc" }, noteOf).map((item) => item.id)).toEqual(
-      ["b", "c", "a"],
-    );
+    expect(
+      sortAppEntries(list, { key: "note", dir: "asc" }, noteOf).map((item) => item.id),
+    ).toEqual(["a", "c", "b"]);
+    expect(
+      sortAppEntries(list, { key: "note", dir: "desc" }, noteOf).map((item) => item.id),
+    ).toEqual(["b", "c", "a"]);
   });
 
   it("日期按 ISO 字符串比较，不经格式化文本", () => {

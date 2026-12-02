@@ -755,7 +755,9 @@ ipcMain.handle("backup:pickImport", (event) =>
 
       /* Node 直读 manifest 条目校验，不解压整包；恢复时 applyImport 再读 pg.db */
       log.debug(`[backup] pick read=${resolve(picked)}`);
-      const manifest = parseBackupManifest(readZipEntry(resolve(picked), "manifest.json").toString("utf8"));
+      const manifest = parseBackupManifest(
+        readZipEntry(resolve(picked), "manifest.json").toString("utf8"),
+      );
       log.debug("[backup] pick manifest ok");
       return { filePath: resolve(picked), stats: manifest.stats };
     },
