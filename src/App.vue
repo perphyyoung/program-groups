@@ -947,14 +947,11 @@ async function updateIcons(force: boolean): Promise<void> {
     if (iconUpdating.value) showIconProgress.value = true;
   }, 150);
   try {
-    const result = await window.api.updateIcons({ force });
+    await window.api.updateIcons({ force });
     showIconProgress.value = false;
     await load();
     await loadIconSettings();
-    showToast(
-      `图标缓存已更新：新增 ${result.extracted}，复用 ${result.cached}，失败 ${result.failed}`,
-      result.failed > 0 ? "error" : "info",
-    );
+    showToast(force ? "图标缓存已重建" : "图标缓存已更新", "info");
   } catch (error) {
     showToast(`更新图标失败：${errorMessage(error)}`, "error");
   } finally {

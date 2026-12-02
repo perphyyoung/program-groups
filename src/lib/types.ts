@@ -108,15 +108,9 @@ export interface ScanSummary {
   changed: boolean;
 }
 
-export interface IconCacheStat {
-  cached: number;
-  /** 提取失败且源文件未变、暂时不会重试的数量 */
-  failed: number;
-  total: number;
-}
-
 export interface IconSettings {
-  stats: IconCacheStat;
+  /** 尚未提取图标的活跃应用数，不含无图标资源的 Store 应用 */
+  pending: number;
 }
 
 export interface IconUpdateOptions {

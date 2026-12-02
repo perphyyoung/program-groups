@@ -183,7 +183,7 @@ WHERE a.status = 'active'
 - 图标通过 `pg-icon://icon/<encodeURIComponent(appId)>?v=<mtime>` 自定义协议加载，协议按数据库 `icon_file` 找文件；响应带长缓存，图标文件变化时 URL 版本变化。
 - 缓存文件名去掉 Windows 非法字符并带来源前缀：start 存为 `icons/start_<id>.png`，Store `store:<hash>` 存为 `icons/store_<hash>.png`，green 存为 `icons/green_<id>.png`，不能直接当文件名（NTFS 会变成 ADS）。
 - 缓存按目标 exe、IconLocation、快捷方式 `.lnk` 的 mtime 判断；命中时只 stat，不调用 `getFileIcon`。
-- 提取失败写同名 `.miss`，源文件不变时不重试；提取过程抛异常也写 `.miss`（内容固定为 `error`），设置页统计与 Toast 失败数口径一致，且下一轮增量更新会重试。成功后正常写 PNG。
+- 提取失败写同名 `.miss`，源文件不变时不重试；提取过程抛异常也写 `.miss`（内容固定为 `error`），设置页统计与 Toast 失败数口径一致，且下一轮增量更新会重试。Store 应用没有可用图标资源（stub 包）时写 `.miss`（内容 `unavailable`）并计入失败，不再长期显示为待缓存。成功后正常写 PNG。
 - 并发 8；设置页显示「已处理 N/M · 新增 X · 复用 Y · 失败 Z」。
 - 不在 SQLite 里存 BLOB。
 
@@ -303,7 +303,7 @@ WHERE a.status = 'active'
 | `library:scan` | — | `ScanSummary`（只读图标缓存，不返回图标状态） |
 | `library:scanGreen` | — | `ScanSummary`，只扫绿色软件目录，不动 start / store |
 | `missing:delete` | `ids` | `number`，只删 `status = 'missing'` 的应用；级联归属并清理备注 |
-| `icons:settings` | — | `{ stats: { cached; failed; total } }`，三个来源合计；失败数按未缓存应用是否有 `.miss` 标记计算 |
+| `icons:settings` | — | `{ pending }`，待缓存 = 活跃应用总数 − 已缓存 − 有 `.miss` 标记的；无图标资源的 Store 应用不计入 |
 | `icons:update` | `{ force }` | `{ extracted, cached, failed, force }`，增量补齐或全量重建，固定处理三个来源 |
 | `green:list` | — | `{ dir, count }[]`，绿色软件目录与各自应用数（最多 5 个） |
 | `green:pick` | — | 打开目录选择框，拒绝盘符根；返回 `{ dir, count }[]` |

@@ -1,5 +1,6 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { launchApp, makeWorkdir } from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
 test("设置页按需更新图标缓存，支持全量重建", async ({ slot }) => {
@@ -13,14 +14,13 @@ test("设置页按需更新图标缓存，支持全量重建", async ({ slot }) 
   const full = page.getByRole("checkbox", { name: "全量重建", exact: true });
   await expect(full).not.toBeChecked();
   const iconRegion = page.getByRole("region", { name: "图标缓存", exact: true });
-  const statsValues = iconRegion.getByRole("definition");
-  /* 顺序固定：已缓存 / 缓存失败 / 未缓存 */
-  await expect(statsValues).toHaveText(["0", "0", "1"]);
+  const pendingBadge = iconRegion.getByText("待缓存", { exact: true });
+  await expect(pendingBadge).toBeVisible();
   await expect(page.getByRole("button", { name: "刷新", exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "更新图标缓存", exact: true }).click();
-  await expect(page.getByText(/^图标缓存已更新：新增 1，复用 0，失败 0$/u)).toBeVisible();
-  await expect(statsValues).toHaveText(["1", "0", "0"]);
+  await expect(page.getByText("图标缓存已更新", { exact: true })).toBeVisible();
+  await expect(pendingBadge).toHaveCount(0);
 
   await page.getByRole("button", { name: "未分组", exact: true }).click();
   const icon = page.getByRole("img", { name: "测试应用", exact: true });
@@ -32,7 +32,38 @@ test("设置页按需更新图标缓存，支持全量重建", async ({ slot }) 
   const legacy = join(slot.appData, "icons", "start_legacy.png");
   writeFileSync(legacy, "old");
   await page.getByRole("button", { name: "重建图标缓存", exact: true }).click();
-  await expect(page.getByText(/^图标缓存已更新：新增 1，复用 0，失败 0$/u)).toBeVisible();
-  await expect(statsValues).toHaveText(["1", "0", "0"]);
+  await expect(page.getByText("图标缓存已重建", { exact: true })).toBeVisible();
+  await expect(pendingBadge).toHaveCount(0);
   await expect.poll(() => existsSync(legacy)).toBe(false);
+});
+
+test("Store 无图标资源的应用不计入待缓存", async () => {
+  const base = await makeWorkdir("pg-noicon-e2e-");
+  const appData = join(base, "appdata");
+  const scanDir = join(base, "scan");
+  mkdirSync(appData, { recursive: true });
+  mkdirSync(scanDir, { recursive: true });
+  const storeJson = JSON.stringify([
+    {
+      Name: "无图标应用",
+      AppID: "Test.NoIcon_8wekyb3d8bbwe!App",
+      SignatureKind: "Store",
+      IconSource: "",
+    },
+  ]);
+
+  const { app, page } = await launchApp(appData, scanDir, [], { PG_STORE_JSON: storeJson });
+  try {
+    await expect(page.getByRole("row", { name: "无图标应用", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    const iconRegion = page.getByRole("region", { name: "图标缓存", exact: true });
+    await expect(iconRegion.getByText("待缓存", { exact: true })).toBeVisible();
+
+    await page.getByRole("button", { name: "更新图标缓存", exact: true }).click();
+    await expect(page.getByText("图标缓存已更新", { exact: true })).toBeVisible();
+    await expect(iconRegion.getByText("待缓存", { exact: true })).toHaveCount(0);
+  } finally {
+    await app.close().catch(() => undefined);
+    rmSync(base, { recursive: true, force: true });
+  }
 });

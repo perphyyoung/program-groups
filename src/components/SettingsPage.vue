@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { GreenDirEntry, IconSettings } from "../lib/types";
+import CountBadge from "./CountBadge.vue";
 
 const props = defineProps<{
   settings: IconSettings | null;
@@ -19,10 +20,7 @@ const emit = defineEmits<{
 }>();
 
 const fullRebuild = ref(false);
-const stats = computed(() => props.settings?.stats ?? null);
-const uncached = computed(() =>
-  stats.value ? Math.max(0, stats.value.total - stats.value.cached - stats.value.failed) : 0,
-);
+const pending = computed(() => props.settings?.pending ?? null);
 const canUpdate = computed(() => !props.busy);
 
 function startUpdate(): void {
@@ -96,8 +94,17 @@ function startUpdate(): void {
     <div class="w-full rounded-xl border border-white/10 bg-[#0f131a] px-6 py-5">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
-          <h2 id="settings-icon-title" class="text-sm font-semibold text-slate-100">图标缓存</h2>
-          <p class="mt-1 text-sm text-slate-400">扫描只读取已缓存图标，提取单独进行。</p>
+          <div class="flex items-center gap-2">
+            <h2 id="settings-icon-title" class="text-sm font-semibold text-slate-100">图标缓存</h2>
+            <span
+              v-if="pending"
+              class="flex items-center gap-1.5"
+              :title="`待缓存 ${pending} 个应用`"
+            >
+              <span class="text-xs text-slate-500">待缓存</span>
+              <CountBadge :count="pending" />
+            </span>
+          </div>
         </div>
         <div class="flex shrink-0 items-center gap-3">
           <div class="flex items-center gap-1.5">
@@ -124,7 +131,7 @@ function startUpdate(): void {
                 role="tooltip"
                 class="pointer-events-none absolute right-0 top-full z-10 mt-1.5 hidden whitespace-nowrap rounded-md border border-white/10 bg-[#151b25] px-2 py-1 text-xs text-slate-300 shadow-xl group-hover:block group-focus-within:block"
               >
-                删除旧图标后重新提取全部来源，耗时更长
+                删除旧图标并重新提取，耗时更长
               </span>
             </span>
           </div>
@@ -133,33 +140,13 @@ function startUpdate(): void {
             class="h-9 min-w-[128px] shrink-0 rounded-lg border border-slate-600/70 bg-white/5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
             :disabled="!canUpdate"
             :aria-busy="busy"
+            :title="fullRebuild ? undefined : '只补齐待缓存的图标'"
             @click="startUpdate"
           >
             {{ busy ? "更新中…" : fullRebuild ? "重建图标缓存" : "更新图标缓存" }}
           </button>
         </div>
       </div>
-
-      <dl class="mt-5 grid grid-cols-3 gap-4 border-t border-white/10 pt-4">
-        <div>
-          <dt class="text-xs text-slate-400">已缓存</dt>
-          <dd class="mt-1 text-2xl font-semibold tabular-nums text-slate-100">
-            {{ stats ? stats.cached : "—" }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-slate-400" title="提取失败，源文件未变前不会重试">缓存失败</dt>
-          <dd class="mt-1 text-2xl font-semibold tabular-nums text-rose-300">
-            {{ stats ? stats.failed : "—" }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-slate-400" title="尚未尝试提取">未缓存</dt>
-          <dd class="mt-1 text-2xl font-semibold tabular-nums text-slate-100">
-            {{ stats ? uncached : "—" }}
-          </dd>
-        </div>
-      </dl>
     </div>
   </section>
 

@@ -386,6 +386,7 @@ async function updateIcons(
     };
     const startCandidates = scanStartMenu().candidates;
     const storeTasks: StoreIconCandidate[] = [];
+    const unavailableStoreIds: string[] = [];
     {
       const storeResult = await scanStoreApps(
         (progress) => {
@@ -409,6 +410,9 @@ async function updateIcons(
             name: storeApp.name,
             sourcePath: storeApp.iconSource,
           });
+        } else {
+          /* stub 包没有可读资源，永远不会成为候选；落 .miss 让它不计入「待缓存」 */
+          unavailableStoreIds.push(storeApp.id);
         }
       }
     }
@@ -478,20 +482,24 @@ async function updateIcons(
       },
       { force: options.force },
     );
+    for (const id of unavailableStoreIds) {
+      writeFileSync(join(dataRoot(), iconMissFileForId(id, "store")), "unavailable", "utf8");
+    }
     const files = candidates.flatMap((candidate) => {
       const iconFile = iconResult.icons.get(candidate.id);
       return iconFile ? [{ id: candidate.id, iconFile }] : [];
     });
     const changed = setIconFiles(files);
+    const unavailable = unavailableStoreIds.length;
     log.info(
       `[icons] force=${options.force} ` +
         `extracted=${iconResult.extracted} cached=${iconResult.cached} ` +
-        `failed=${iconResult.failed} changed=${changed}`,
+        `failed=${iconResult.failed} unavailable=${unavailable} changed=${changed}`,
     );
     return {
       extracted: iconResult.extracted,
       cached: iconResult.cached,
-      failed: iconResult.failed,
+      failed: iconResult.failed + unavailable,
       force: options.force,
     };
   } finally {
@@ -635,7 +643,7 @@ ipcMain.handle("icons:settings", () =>
       if (item.iconFile) continue;
       if (existsSync(join(dataRoot(), iconMissFileForId(item.id, item.source)))) failed += 1;
     }
-    return { stats: { ...base, failed } };
+    return { pending: Math.max(0, base.total - base.cached - failed) };
   }),
 );
 
