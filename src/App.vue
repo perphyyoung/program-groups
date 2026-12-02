@@ -13,7 +13,7 @@ import RowHeader from "./components/RowHeader.vue";
 import AppSidebar from "./components/AppSidebar.vue";
 import AppToast from "./components/AppToast.vue";
 import RowContextMenu from "./components/RowContextMenu.vue";
-import ScanProgressCard from "./components/ScanProgressCard.vue";
+import ProgressBar from "./components/ProgressBar.vue";
 import SettingsPage from "./components/SettingsPage.vue";
 import { filterApps, matchesSearch, type SourceFilter } from "./lib/app-filter";
 import {
@@ -26,6 +26,7 @@ import {
 import { sortGroups } from "./lib/group-order";
 import { filterIgnoredItems, groupIgnoredItems, IGNORE_REASON_LABELS } from "./lib/ignored-groups";
 import { appNoteKey, shortcutNoteKey } from "./lib/note-keys";
+import { iconProgressState, scanProgressState, type ProgressState } from "./lib/progress";
 import type { ChangeKind } from "./lib/recent-changes";
 import { parseRecentWindowDays, recentChanges } from "./lib/recent-changes";
 import {
@@ -89,7 +90,9 @@ const showScanProgress = ref(false);
 const scanError = ref<string | null>(null);
 const iconSettings = ref<IconSettings | null>(null);
 const iconUpdating = ref(false);
+const iconForce = ref(false);
 const iconProgress = ref<IconUpdateProgress | null>(null);
+const showIconProgress = ref(false);
 const greenDirs = ref<GreenDirEntry[]>([]);
 const confirmState = ref<ConfirmState | null>(null);
 const confirmBusy = ref(false);
@@ -159,6 +162,7 @@ const contextMenu = useTemplateRef<{
 let menuSeq = 0;
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 let progressTimer: ReturnType<typeof setTimeout> | null = null;
+let iconProgressTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribeScan: (() => void) | null = null;
 let unsubscribeIcons: (() => void) | null = null;
 
@@ -228,6 +232,14 @@ const activeSourceFilter = computed<SourceFilter>({
   },
 });
 const selectedCount = computed(() => selected.value.size);
+/** 扫描与图标更新共用同一进度条；两者互斥，不会同时出现 */
+const activeProgress = computed<ProgressState | null>(() => {
+  if (scanning.value && showScanProgress.value) return scanProgressState(scanProgress.value);
+  if (iconUpdating.value && showIconProgress.value) {
+    return iconProgressState(iconProgress.value, iconForce.value);
+  }
+  return null;
+});
 const ignoredCount = computed(() => ignoredItems.value.length + manualIgnored.value.length);
 const manualIgnoredIds = computed(() => new Set(manualIgnored.value.map((app) => app.id)));
 const menuLabel = computed(() => (groupMenuId.value ? "分组操作" : "行操作"));
@@ -928,9 +940,15 @@ async function importBackup(): Promise<void> {
 async function updateIcons(force: boolean): Promise<void> {
   if (iconUpdating.value) return;
   iconUpdating.value = true;
+  iconForce.value = force;
   iconProgress.value = null;
+  if (iconProgressTimer) clearTimeout(iconProgressTimer);
+  iconProgressTimer = setTimeout(() => {
+    if (iconUpdating.value) showIconProgress.value = true;
+  }, 150);
   try {
     const result = await window.api.updateIcons({ force });
+    showIconProgress.value = false;
     await load();
     await loadIconSettings();
     showToast(
@@ -942,6 +960,9 @@ async function updateIcons(force: boolean): Promise<void> {
   } finally {
     iconUpdating.value = false;
     iconProgress.value = null;
+    showIconProgress.value = false;
+    if (iconProgressTimer) clearTimeout(iconProgressTimer);
+    iconProgressTimer = null;
   }
 }
 
@@ -1146,6 +1167,7 @@ onBeforeUnmount(() => {
   unsubscribeIcons?.();
   if (toastTimer) clearTimeout(toastTimer);
   if (progressTimer) clearTimeout(progressTimer);
+  if (iconProgressTimer) clearTimeout(iconProgressTimer);
 });
 </script>
 
@@ -1288,7 +1310,6 @@ onBeforeUnmount(() => {
             v-if="scope.kind === 'settings'"
             :settings="iconSettings"
             :busy="iconUpdating"
-            :progress="iconProgress"
             :green-dirs="greenDirs"
             :backup-busy="backupWorking || scanning || iconUpdating"
             @update="updateIcons"
@@ -1772,6 +1793,6 @@ onBeforeUnmount(() => {
 
     <AppToast v-if="toast" :message="toast.message" :kind="toast.kind" />
 
-    <ScanProgressCard v-if="scanning && showScanProgress" :progress="scanProgress" />
+    <ProgressBar v-if="activeProgress" :progress="activeProgress" />
   </div>
 </template>

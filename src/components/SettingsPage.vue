@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import type { GreenDirEntry, IconSettings, IconUpdateProgress } from "../lib/types";
+import type { GreenDirEntry, IconSettings } from "../lib/types";
 
 const props = defineProps<{
   settings: IconSettings | null;
   busy: boolean;
-  progress: IconUpdateProgress | null;
   greenDirs: GreenDirEntry[];
   /** 备份互斥：扫描 / 图标更新 / 备份进行中一律禁用导出导入 */
   backupBusy: boolean;
@@ -161,21 +160,6 @@ function startUpdate(): void {
           </dd>
         </div>
       </dl>
-
-      <p
-        v-if="busy && progress"
-        role="status"
-        aria-live="polite"
-        class="mt-4 text-sm tabular-nums text-slate-400"
-      >
-        <template v-if="progress.total === 0">
-          {{ progress.detail ?? "读取 Store 应用" }}…
-        </template>
-        <template v-else>
-          已处理 {{ progress.done }} / {{ progress.total }} · 新增 {{ progress.extracted }} · 复用
-          {{ progress.cached }} · 失败 {{ progress.failed }}
-        </template>
-      </p>
     </div>
   </section>
 
