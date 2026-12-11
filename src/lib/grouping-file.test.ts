@@ -86,6 +86,7 @@ describe("buildGroupingFile", () => {
         { kind: "app", source: "start", key: "c:\\apps\\app.exe", note: "常用" },
         { kind: "shortcut", path: "C:\\Start\\Help.lnk", note: "帮助" },
       ],
+      restoredAutoIgnored: [{ source: "start", key: "c:\\apps\\app.exe", name: "应用" }],
     });
     expect(file.groups).toHaveLength(2);
     expect(file.groups[0]!.apps[0]).toEqual({
@@ -97,6 +98,9 @@ describe("buildGroupingFile", () => {
     expect(file.notes).toEqual([
       { kind: "app", source: "start", key: "c:\\apps\\app.exe", note: "常用" },
       { kind: "shortcut", path: "C:\\Start\\Help.lnk", note: "帮助" },
+    ]);
+    expect(file.restoredAutoIgnored).toEqual([
+      { source: "start", key: "c:\\apps\\app.exe", name: "应用" },
     ]);
     expect(groupingFileStats(file)).toEqual({
       groups: 2,
@@ -216,5 +220,19 @@ describe("parseGroupingFile", () => {
       fileText({ notes: [{ kind: "app", source: "start", key: "C:\\Apps\\A.exe", note: " " }] }),
     );
     expect(file.notes).toEqual([]);
+  });
+
+  it("取消忽略名单按应用身份去重", () => {
+    const file = parseGroupingFile(
+      fileText({
+        restoredAutoIgnored: [
+          { source: "start", key: "C:\\Apps\\A.exe", name: "A" },
+          { source: "green", key: "c:/apps/a.exe", name: "A" },
+        ],
+      }),
+    );
+    expect(file.restoredAutoIgnored).toEqual([
+      { source: "start", key: "c:\\apps\\a.exe", name: "A" },
+    ]);
   });
 });

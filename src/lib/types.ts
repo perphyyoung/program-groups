@@ -69,6 +69,7 @@ export interface GroupsData {
 }
 
 export type IgnoreReason =
+  | "start-auto-ignore"
   | "uninstall"
   | "help"
   | "website"
@@ -82,6 +83,8 @@ export type IgnoreReason =
   | "duplicate";
 
 export interface IgnoredItem {
+  /** 自动忽略项的稳定 id（exe 路径哈希），用于取消忽略 */
+  id?: string;
   name: string;
   target: string;
   reason: IgnoreReason;

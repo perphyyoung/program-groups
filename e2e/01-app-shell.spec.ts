@@ -14,7 +14,7 @@ test("启动后默认停在近期变化，侧栏计数正确", async ({ slot }) 
   await expect(page.getByRole("button", { name: "近期变化", exact: true })).toContainText("1");
   await expect(page.getByRole("button", { name: "全部应用", exact: true })).toContainText("1");
   await expect(page.getByRole("button", { name: "未分组", exact: true })).toContainText("1");
-  await expect(page.getByRole("button", { name: "已忽略", exact: true })).toContainText("0");
+  await expect(page.getByRole("button", { name: "已忽略", exact: true })).toContainText("1");
 
   /* 页脚是动态文案：锚定整行，避免与侧栏计数混淆；正则不做 trim，用 \s* 容忍首尾空白 */
   await expect(page.getByText(/^\s*共 1 个应用 · 未分组 1\s*$/u)).toBeVisible();

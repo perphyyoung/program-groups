@@ -46,6 +46,12 @@ export interface Api {
   launchApp(appId: string): Promise<{ ok: boolean; error?: string }>;
   manualIgnore(appId: string): Promise<void>;
   manualRestore(appId: string): Promise<void>;
+  restoreStartIgnored(
+    appId: string,
+    name: string,
+    target: string,
+    shortcutPath: string,
+  ): Promise<void>;
   setNote(key: string, note: string): Promise<void>;
   revealShortcut(path: string): Promise<{ ok: boolean; error?: string }>;
   launchShortcut(path: string): Promise<{ ok: boolean; error?: string }>;

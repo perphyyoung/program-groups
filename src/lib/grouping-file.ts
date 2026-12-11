@@ -49,12 +49,15 @@ export interface GroupingFile {
   manualIgnored: GroupingAppRef[];
   /** 缺失表示旧文件不包含备注，导入时保持现有备注不变 */
   notes?: GroupingNote[];
+  /** 已取消自动忽略的应用；缺失表示旧文件不管理该名单 */
+  restoredAutoIgnored?: GroupingAppRef[];
 }
 
 export interface GroupingExportSource {
   groups: { name: string; apps: AppRecord[] }[];
   manualIgnored: AppRecord[];
   notes: GroupingNote[];
+  restoredAutoIgnored: GroupingAppRef[];
 }
 
 function sourceClass(source: AppSource): "aumid" | "exe" {
@@ -129,6 +132,7 @@ export function parseGroupingFile(raw: string): GroupingFile {
     groups?: unknown;
     manualIgnored?: unknown;
     notes?: unknown;
+    restoredAutoIgnored?: unknown;
   };
   if (record.app !== GROUPING_APP || record.kind !== GROUPING_KIND) {
     throw new Error("所选文件不是 pg 的分组信息");
@@ -239,6 +243,23 @@ export function parseGroupingFile(raw: string): GroupingFile {
     notes = [...appNotes.values(), ...shortcutNotes.values()];
   }
 
+  /* restoredAutoIgnored 缺失表示旧文件不管理取消忽略名单 */
+  let restoredAutoIgnored: GroupingAppRef[] | undefined;
+  if (record.restoredAutoIgnored !== undefined) {
+    if (!Array.isArray(record.restoredAutoIgnored)) throw new Error("取消忽略名单无效");
+    restoredAutoIgnored = [];
+    const seen = new Set<string>();
+    for (const [index, rawRef] of record.restoredAutoIgnored.entries()) {
+      const ref = normalizeRef(rawRef, `取消忽略第 ${index + 1} 项`);
+      const key = refKey(ref);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      entryCount += 1;
+      if (entryCount > GROUPING_MAX_ENTRIES) throw new Error("应用条目数量超出上限");
+      restoredAutoIgnored.push(ref);
+    }
+  }
+
   return {
     app: GROUPING_APP,
     kind: GROUPING_KIND,
@@ -247,6 +268,7 @@ export function parseGroupingFile(raw: string): GroupingFile {
     groups,
     manualIgnored,
     ...(notes === undefined ? {} : { notes }),
+    ...(restoredAutoIgnored === undefined ? {} : { restoredAutoIgnored }),
   };
 }
 
@@ -268,6 +290,7 @@ export function buildGroupingFile(source: GroupingExportSource): GroupingFile {
     })),
     manualIgnored: source.manualIgnored.map(toRef),
     notes: source.notes,
+    restoredAutoIgnored: source.restoredAutoIgnored,
   };
 }
 

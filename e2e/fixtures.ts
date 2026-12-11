@@ -35,10 +35,11 @@ async function createSlot(workerIndex: number, seq: number): Promise<AppSlot> {
   const scanDir = join(workdir, "scan");
   await mkdir(appData, { recursive: true });
 
-  /* 固定的开始菜单 fixture：一个正常应用、一个帮助入口、一个重复快捷方式，指向同一个 fake exe */
+  /* 固定的开始菜单 fixture：正常应用、帮助入口（独立 exe，可取消忽略）、重复快捷方式 */
   const fixtureExe = createFakeExe(join(workdir, "fixture-apps"), "fake-1");
+  const helpExe = createFakeExe(join(workdir, "fixture-apps"), "fake-2");
   createShortcut(scanDir, "测试应用", fixtureExe);
-  createShortcut(scanDir, "测试应用 帮助", fixtureExe);
+  createShortcut(scanDir, "测试应用 帮助", helpExe);
   createShortcut(scanDir, "测试应用 副本", fixtureExe);
 
   const { app, page } = await launchApp(appData, scanDir);

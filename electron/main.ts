@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { join, extname, parse, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { iconMissFileForId } from "../src/lib/icon-files";
+import { normalizeExePath } from "../src/lib/scan-rules";
 import {
   addMembers,
   applyGroupingImport,
@@ -36,6 +37,7 @@ import {
   getGroupSortDirection,
   getGroupSortMode,
   getRecentWindowDays,
+  getStartIgnoreRestored,
   groupExists,
   listActiveApps,
   listGroups,
@@ -52,6 +54,7 @@ import {
   renameGroup,
   reorderGroups,
   restoreManualApp,
+  restoreStartIgnoredApp,
   serializeDatabase,
   restoreBackupData,
   setGroupSortDirection,
@@ -284,7 +287,7 @@ async function runScan(
     };
 
     const startResult: StartMenuScanResult = sources.includes("start")
-      ? scanStartMenu(onProgress)
+      ? scanStartMenu(onProgress, getStartIgnoreRestored())
       : {
           candidates: [],
           scanned: 0,
@@ -386,7 +389,7 @@ async function updateIcons(
     const sendProgress = (progress: IconUpdateProgress): void => {
       sender.send("icons:progress", progress);
     };
-    const startCandidates = scanStartMenu().candidates;
+    const startCandidates = scanStartMenu(undefined, getStartIgnoreRestored()).candidates;
     const storeTasks: StoreIconCandidate[] = [];
     {
       const storeResult = await scanStoreApps(
@@ -992,6 +995,38 @@ ipcMain.handle("apps:manualRestore", (_event, appId: unknown) =>
   handleIpc("apps:manualRestore", () => {
     restoreManualApp(assertId(appId));
   }),
+);
+
+ipcMain.handle(
+  "startIgnore:restore",
+  (_event, appId: unknown, name: unknown, target: unknown, shortcutPath: unknown) =>
+    handleIpc("startIgnore:restore", () => {
+      const id = assertId(appId);
+      if (typeof name !== "string" || !name.trim()) throw new Error("名称无效");
+      if (typeof target !== "string" || !target.trim()) throw new Error("目标路径无效");
+      const shortcut = startMenuShortcutPath(shortcutPath);
+      if ("error" in shortcut) throw new Error(shortcut.error);
+      restoreStartIgnoredApp(id);
+      log.info(`[ignored] restoreStart=${id}`);
+      /* 同一 exe 已有可见入口时不覆盖它的名称与启动路径 */
+      if (getApp(id)?.status === "active") return;
+      reconcile(
+        [
+          {
+            id,
+            name,
+            launchPath: shortcut.path,
+            launchKind: "lnk",
+            exePath: normalizeExePath(target),
+            source: "start",
+            iconFile:
+              resolveCachedIcons([{ id, source: "start" }], dataRoot()).icons.get(id) ?? null,
+          },
+        ],
+        new Date().toISOString(),
+        new Set<AppSource>(),
+      );
+    }),
 );
 
 ipcMain.handle("notes:set", (_event, key: unknown, note: unknown) =>

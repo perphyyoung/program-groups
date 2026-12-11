@@ -5,6 +5,7 @@ import { basename, extname, join, relative, resolve } from "node:path";
 import {
   appIdForExe,
   cleanShortcutName,
+  isStartAutoIgnored,
   normalizeExePath,
   pickBestShortcuts,
   type ShortcutCandidate,
@@ -73,10 +74,14 @@ function relativeToRoot(lnkPath: string, roots: string[]): string {
 }
 
 /** 扫描开始菜单，返回可启动应用候选；只保留目标存在的 exe，其余静默跳过 */
-export function scanStartMenu(onProgress?: (progress: ScanProgress) => void): StartMenuScanResult {
+export function scanStartMenu(
+  onProgress?: (progress: ScanProgress) => void,
+  restoredIds: ReadonlySet<string> = new Set(),
+): StartMenuScanResult {
   const roots = startMenuRoots().filter((root) => existsSync(root));
   const links = roots.flatMap(collectShortcuts);
   const candidates: ShortcutCandidate[] = [];
+  const ignoredItems: IgnoredItem[] = [];
 
   links.forEach((lnkPath, index) => {
     if (index % 20 === 0) {
@@ -103,8 +108,24 @@ export function scanStartMenu(onProgress?: (progress: ScanProgress) => void): St
     if (!existsSync(target)) return;
 
     const exePath = normalizeExePath(target);
+    const relativePath = relativeToRoot(lnkPath, roots);
+    const id = appIdForExe(exePath);
+    if (!restoredIds.has(id) && isStartAutoIgnored(name, target, relativePath)) {
+      ignoredItems.push({
+        id,
+        name,
+        target,
+        shortcutPath: lnkPath,
+        reason: "start-auto-ignore",
+        source: "start",
+        launchKind: "lnk",
+        launchPath: lnkPath,
+      });
+      return;
+    }
+
     candidates.push({
-      id: appIdForExe(exePath),
+      id,
       name,
       launchPath: lnkPath,
       launchKind: "lnk",
@@ -113,15 +134,15 @@ export function scanStartMenu(onProgress?: (progress: ScanProgress) => void): St
       arguments: shortcutArgs,
       iconLocation,
       iconIndex,
-      relativePath: relativeToRoot(lnkPath, roots),
+      relativePath,
     });
   });
 
   return {
     candidates: pickBestShortcuts(candidates),
     scanned: links.length,
-    ignored: 0,
-    ignoredItems: [],
+    ignored: ignoredItems.length,
+    ignoredItems,
     duplicate: 0,
     duplicateItems: [],
   };

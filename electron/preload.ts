@@ -62,6 +62,12 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.invoke("apps:launch", appId),
   manualIgnore: (appId: string): Promise<void> => ipcRenderer.invoke("apps:manualIgnore", appId),
   manualRestore: (appId: string): Promise<void> => ipcRenderer.invoke("apps:manualRestore", appId),
+  restoreStartIgnored: (
+    appId: string,
+    name: string,
+    target: string,
+    shortcutPath: string,
+  ): Promise<void> => ipcRenderer.invoke("startIgnore:restore", appId, name, target, shortcutPath),
   setNote: (key: string, note: string): Promise<void> => ipcRenderer.invoke("notes:set", key, note),
   revealShortcut: (path: string): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("apps:revealShortcut", path),

@@ -580,6 +580,19 @@ async function restoreManual(app: AppEntry): Promise<void> {
   }
 }
 
+async function restoreStartIgnored(item: IgnoredItem): Promise<void> {
+  if (!item.id || !item.shortcutPath) return;
+  try {
+    await window.api.restoreStartIgnored(item.id, item.name, item.target, item.shortcutPath);
+    /* 只移除该 exe 的忽略项，不重扫 */
+    ignoredItems.value = ignoredItems.value.filter((row) => row.id !== item.id);
+    await load();
+    showToast(`已恢复「${item.name}」`, "info");
+  } catch (error) {
+    showToast(errorMessage(error), "error");
+  }
+}
+
 function onManualDragStart(app: AppEntry, event: DragEvent): void {
   dragIds.value = [app.id];
   event.dataTransfer?.setData("application/x-pg-apps", JSON.stringify([app.id]));
@@ -1473,6 +1486,7 @@ onBeforeUnmount(() => {
                       :meta-title="item.keptAs ? `已收录为「${item.keptAs}」` : undefined"
                       @save-note="saveShortcutNote(item.launchPath, $event)"
                       @run="runShortcut(item)"
+                      @restore="restoreStartIgnored(item)"
                       @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
                     />
                   </tbody>
@@ -1719,6 +1733,7 @@ onBeforeUnmount(() => {
                     :meta-label="reasonLabel(item.reason)"
                     @save-note="saveShortcutNote(item.launchPath, $event)"
                     @run="runShortcut(item)"
+                    @restore="restoreStartIgnored(item)"
                     @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
                   />
                 </tbody>

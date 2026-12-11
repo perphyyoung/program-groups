@@ -20,6 +20,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   saveNote: [note: string];
   run: [];
+  restore: [];
   contextmenu: [request: RowContextRequest];
 }>();
 
@@ -120,6 +121,15 @@ function firstChar(name: string): string {
     </template>
 
     <template #actions>
+      <button
+        v-if="item.reason === 'start-auto-ignore' && item.id"
+        type="button"
+        class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-300 transition hover:border-indigo-400/50 hover:bg-indigo-500/10 hover:text-indigo-200"
+        :aria-label="`取消忽略「${item.name || '未命名'}」`"
+        @click.stop="emit('restore')"
+      >
+        取消忽略
+      </button>
       <button
         type="button"
         class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-300 transition hover:border-white/20 hover:bg-white/10"

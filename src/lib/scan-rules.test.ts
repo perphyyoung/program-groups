@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   appIdForExe,
   cleanShortcutName,
+  isStartAutoIgnored,
   normalizeExePath,
   pickBestShortcuts,
   type ShortcutCandidate,
@@ -35,6 +36,21 @@ describe("scan rules", () => {
     expect(a).toBe(b);
     expect(appIdForExe(a)).toHaveLength(16);
     expect(appIdForExe(a)).toBe(appIdForExe(b));
+  });
+
+  it("开始菜单自动忽略常见非主体应用，允许误伤", () => {
+    expect(isStartAutoIgnored("卸载 Demo", "C:\\Apps\\unins000.exe", "Demo\\卸载.lnk")).toBe(true);
+    expect(isStartAutoIgnored("Demo 帮助", "C:\\Apps\\app.exe", "Demo\\帮助.lnk")).toBe(true);
+    expect(isStartAutoIgnored("检查更新", "C:\\Apps\\update.exe", "Demo\\更新.lnk")).toBe(true);
+    expect(isStartAutoIgnored("Demo", "C:\\Apps\\setup.exe", "Demo\\Demo.lnk")).toBe(true);
+    expect(
+      isStartAutoIgnored("记事本", "C:\\Windows\\notepad.exe", "Windows 附件\\记事本.lnk"),
+    ).toBe(true);
+    /* 允许误伤：真实工具也会命中，用户可取消忽略 */
+    expect(
+      isStartAutoIgnored("Uninstall Tool", "C:\\Apps\\UninstallTool.exe", "Uninstall Tool.lnk"),
+    ).toBe(true);
+    expect(isStartAutoIgnored("看图王", "C:\\Apps\\app.exe", "看图\\看图王.lnk")).toBe(false);
   });
 
   it("同一 exe 只保留最浅、名称最稳定的快捷方式", () => {

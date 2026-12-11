@@ -211,6 +211,7 @@ WHERE a.status = 'active'
 - 重复快捷方式不进入侧栏计数，但作为独立分组「重复快捷方式」排在最后，标注已收录为哪个应用；每行可「启动」，或用行菜单「打开链接路径」定位 `.lnk`，由用户自行决定是否删除。
 - 全部应用栏提供「包含已忽略项」复选框，默认不勾选；勾选后在应用列表下方追加已忽略项（含手动忽略应用）并参与搜索，规则项不可选中、不可归组，但可启动与查看路径；手动忽略可取消，重复快捷方式不列入。
 - 应用行尾提供「手动忽略」：应用从各栏收起，已忽略栏顶部出现「手动忽略」组；状态落库，拖入分组时自动恢复。
+- 开始菜单中卸载器、帮助、更新器、安装器等常见非主体应用进入已忽略「开始菜单自动忽略应用」组，统一原因 `start-auto-ignore`；允许误伤，行尾提供「取消忽略」，恢复后写入 `meta.start_ignore_restored` 并把该条直接收录为应用，不重扫。
 - Store / Developer 签名应用作为 `store` 来源进入列表；其他打包应用（System / Enterprise / None / 未知）进入已忽略的「Store 自动忽略应用」组。行名称旁显示来源徽标 `start` / `store` / `green`。
 - 分组行尾提供「⋯」菜单：重命名分组、删除分组；右键分组行打开同一菜单。删除确认显示组内应用数与归属后果，只删分组与归属，不卸载应用。
 - 「未分组」不可删除、不可改名；它是查询结果，不是数据。
@@ -235,7 +236,7 @@ WHERE a.status = 'active'
 - 删除分组：原生确认弹窗，标题「删除分组「X」？」，正文显示组内应用数与归属后果；取消默认聚焦，按钮取消在左、删除分组在右，等宽平分。
 - 分组默认手动排序；分组区标题右侧可切换 手动排序 / 名称排序 / 创建顺序，并用 ↑/↓ 箭头切换正序 / 倒序。手动顺序写入 `groups.sort`，排序方式写入 `meta.group_sort_mode`，方向写入 `meta.group_sort_direction`；名称 / 创建顺序只改变展示，不覆盖手动顺序。
 - 手动排序下从分组行首握把拖拽排序，或聚焦握把后 `Alt+↑/↓` 移动；拖动中只显示 2px 插入线，其它行不位移。倒序拖拽按可见顺序操作，提交时反写为手动升序。
-- 开始菜单只收录目标存在的 exe，非 exe、坏链接、重复项静默跳过；不再按卸载 / 帮助 / 系统等规则写 `entry_type`。`entry_type` 列保留但当前恒为 `app`，首次启动一次性 `UPDATE apps SET entry_type = 'app'`。
+- 开始菜单只收录目标存在的 exe，非 exe、坏链接、重复项静默跳过；卸载 / 帮助 / 更新 / 安装器等常见非主体应用按自动忽略规则进已忽略栏，不再写 `entry_type`。`entry_type` 列保留但当前恒为 `app`，首次启动一次性 `UPDATE apps SET entry_type = 'app'`。
 - MVP 分组顺序中手动顺序可调整；不做跨侧栏排序。
 
 ### 5.4 计数口径
@@ -244,7 +245,7 @@ WHERE a.status = 'active'
 - 分组计数 = 该组内 `active` 且 `entry_type = 'app'` 的应用数。
 - 「未分组」= `active` 且 `entry_type = 'app'` 且没有任何归属。
 - `missing` 且 `entry_type = 'app'` 的应用不计入以上任何计数，但保留关系；界面底部单独提示缺失数。
-- `entry_type` 当前恒为 `app`，不再区分卸载器 / 安装器 / 系统工具；这些 exe 会进入应用列表，由用户手动忽略。
+- `entry_type` 当前恒为 `app`，不再区分卸载器 / 安装器 / 系统工具；这些 exe 由开始菜单自动忽略收进已忽略栏，用户可取消忽略。
 
 ## 6. 启动与搜索（下游）
 
@@ -299,9 +300,9 @@ WHERE a.status = 'active'
 | `backup:export` | — | `{ path: string \| null; stats }`，系统保存对话框（e2e 用 `PG_BACKUP_DIR` 直通）；ZIP 内含 `manifest.json` 与 `pg.db` 快照 |
 | `backup:pickImport` | — | `{ filePath: string; stats } \| null`，系统打开对话框选 ZIP 并校验 manifest（非 pg 备份 / 版本较新直接拒绝） |
 | `backup:applyImport` | `filePath` | `{ apps: number; groups: number }`，单事务清表重灌（不替换数据库文件），`schema_version` 强制写回当前值，清空图标引用 |
-| `grouping:export` | — | `{ path: string \| null; stats }`，系统保存对话框（e2e 用 `PG_BACKUP_DIR/pg-groups-e2e.json` 直通）；JSON 只含分组、组内应用、手动忽略与备注 |
+| `grouping:export` | — | `{ path: string \| null; stats }`，系统保存对话框（e2e 用 `PG_BACKUP_DIR/pg-groups-e2e.json` 直通）；JSON 只含分组、组内应用、手动忽略、开始菜单取消忽略名单与备注 |
 | `grouping:pickImport` | — | `{ filePath: string; stats } \| null`，打开 JSON 并校验标识、版本、大小与条目格式 |
-| `grouping:applyImport` | `filePath` | `{ groups: number; members: number; manualIgnored: number; notes: number; notesIncluded: boolean; missingCreated: number }`，覆盖事务；未匹配应用写 `missing` 占位 |
+| `grouping:applyImport` | `filePath` | `{ groups: number; members: number; manualIgnored: number; notes: number; notesIncluded: boolean; missingCreated: number }`，覆盖事务；未匹配应用写 `missing` 占位；文件含 `restoredAutoIgnored` 时覆盖取消忽略名单，缺失该字段则保留现有名单 |
 | `library:groups` | — | `{ groups: GroupEntry[]; memberships: MembershipEntry[] }`（分组变更后只刷新这部分，不重载应用与图标） |
 | `library:scan` | — | `ScanSummary`（只读图标缓存，不返回图标状态） |
 | `library:scanGreen` | — | `ScanSummary`，只扫绿色软件目录，不动 start / store |
@@ -326,6 +327,7 @@ WHERE a.status = 'active'
 | `paths:check` | `{ run, target, link }`（路径或 `null`） | `{ run, target, link }`，逐项返回是否存在 |
 | `apps:manualIgnore` | `appId` | `void`，写入 `manual_ignores` |
 | `apps:manualRestore` | `appId` | `void`，删除手动忽略记录 |
+| `startIgnore:restore` | `appId, name, target, shortcutPath` | `void`，把开始菜单自动忽略的应用写入 `meta.start_ignore_restored` 并直接收录为应用（不重扫）；该 exe 已有可见应用时只写名单 |
 | `notes:set` | `key, note` | `void`，写入 / 更新 / 清空 `notes` |
 | `log:renderer` | `level, message` | `void` |
 
@@ -385,12 +387,13 @@ WHERE a.status = 'active'
 
 ## 10. 验收标准
 
-- 首次启动能扫出本机开始菜单里的常规应用，卸载/帮助/网址类快捷方式不出现；底部能看到忽略数量。
+- 首次启动能扫出本机开始菜单里的常规应用；卸载 / 帮助 / 更新 / 网址类快捷方式不进入应用列表，非主体应用进「开始菜单自动忽略应用」，底部能看到忽略数量。
 - 「已忽略」按原因折叠分组，重复快捷方式单独一组并可「启动」或通过行菜单「打开链接路径」定位 `.lnk`。
 - 所有新应用默认在「未分组」，计数等于应用总数。
 - 应用统一以列表展示，不提供网格视图。
 - 全部应用栏勾选「包含已忽略项」后，应用列表下方出现已忽略项并参与搜索；规则项不可选中、不可归组但可启动与查看路径；默认不勾选，重复快捷方式不出现。
 - 手动忽略只出现在应用行尾；应用收起后重启仍保留，拖入分组或点「取消忽略」后恢复。
+- 开始菜单自动忽略的应用点「取消忽略」后直接收录进未分组（不触发扫描），重启后仍保持可见；取消忽略名单随分组信息导出 / 导入。
 - 拖拽归组只从行首握把发起，整行不可拖；拖拽中只有目标分组高亮。
 - 应用行与已忽略行可添加单行备注，备注参与搜索。
 - 新建「看图」「常用」，把同一个看图软件加入两组；两个组都显示它，未分组计数减 1。
@@ -403,7 +406,7 @@ WHERE a.status = 'active'
 - 点行尾「启动」能启动；启动路径失效时提示并标记缺失。
 - 扫描后 Store / Developer 签名应用出现，来源徽标为 `store`；其他打包应用进入已忽略的「Store 自动忽略应用」；可分组、备注、启动；卸载后刷新标缺失，路径入口置灰。
 - 行右键菜单固定「启动 / 打开目标路径 / 打开链接路径」，缺失项置灰；备注输入框内保留系统右键菜单。
-- 删除开始菜单快捷方式后刷新：真实应用从列表消失、底部显示缺失数；卸载器 / 安装器 / 系统工具不计入缺失；重新放回后刷新，应用回到原分组。
+- 删除开始菜单快捷方式后刷新：真实应用从列表消失、底部显示缺失数；非 exe、坏链接与自动忽略项不计入缺失；重新放回后刷新，应用回到原分组。
 - 侧栏「近期变化」显示窗口内新增 / 恢复 / 缺失总数；窗口内至少两类非空时标题下方出现类型筛选（全部 / 新增 / 恢复 / 缺失，复用来源筛选交互），点 chip 只显示对应分组块，切栏重置为全部；栏内三个分组块按变化时间倒序，新增 / 恢复行可启动与右键，缺失行可删除（走确认）；行内改「最近 n 天」即时生效，非法值行内报错，天数重启保留；存量缺失（无变化时间）不进近期变化。
 - 开始菜单里没有快捷方式的已安装应用不会出现（已知限制，后续用「手动添加 exe」兜底；注册表实测无新增，不做）。
 - `pnpm check`（format / lint / type-check / test / build）全绿；`pnpm e2e` 通过。
@@ -469,13 +472,13 @@ WHERE a.status = 'active'
 - SQLite 存储、扫描对账、缺失应用标记与归属保留
 - 未分组池、分组增删改、多对多归属、批量与拖拽归组（行首握把入口，拖拽中目标高亮）、移出分组；分组支持手动 / 名称 / 创建顺序与正序 / 倒序，手动排序可拖拽或键盘调整
 - 全量备份：设置页「全量备份」卡片导出 / 导入；ZIP（manifest.json + pg.db 快照，纯 Node zlib 读写 + CRC32 校验，不起子进程）不引第三方依赖；导入事务清表重灌 + manifest 版本校验；实现见 `electron/backup.ts`
-- 分组信息：设置页「分组信息」卡片导出 / 导入 JSON，只含分组、组内应用、手动忽略与备注；start / green 用规范化 exe 路径、store 用 AUMID 匹配；导入覆盖现有分组、手动忽略与备注，未匹配应用写 `missing` 占位，之后扫描到同一应用自动恢复归组；实现见 `src/lib/grouping-file.ts` 与 `electron/db.ts`
-- 来源：开始菜单 `.lnk`、Store/UWP AUMID 与绿色软件目录；Store / Developer 签名进入应用，其他打包应用进已忽略「Store 自动忽略应用」；绿色软件由设置页选择目录（最多 5 个），扫描全部 `.exe`，辅助程序由用户手动忽略；行名称旁显示 `start` / `store` / `green` 徽标；开始菜单扫描根为 `Start Menu` 本身，包含根级 `.lnk`
-- 已忽略栏：与未分组平级，按原因折叠分组并支持搜索；组头吸顶，重复快捷方式独立成组，行内可定位 `.lnk`；折叠组抽成通用 `AccordionSection`
-- 全部应用栏：可选「包含已忽略项」，在应用列表下方追加规则忽略项并参与搜索；默认不加载，重复项不列入
+- 分组信息：设置页「分组信息」卡片导出 / 导入 JSON，只含分组、组内应用、手动忽略、开始菜单取消忽略名单（`restoredAutoIgnored`，可选）与备注；start / green 用规范化 exe 路径、store 用 AUMID 匹配；导入覆盖现有分组、手动忽略与备注，未匹配应用写 `missing` 占位，之后扫描到同一应用自动恢复归组；实现见 `src/lib/grouping-file.ts` 与 `electron/db.ts`
+- 来源：开始菜单 `.lnk`、Store/UWP AUMID 与绿色软件目录；开始菜单只收 exe，卸载 / 帮助 / 更新 / 安装器等非主体应用进已忽略「开始菜单自动忽略应用」并可取消忽略；Store / Developer 签名进入应用，其他打包应用进已忽略「Store 自动忽略应用」；绿色软件由设置页选择目录（最多 5 个），扫描全部 `.exe`，辅助程序由用户手动忽略；行名称旁显示 `start` / `store` / `green` 徽标；开始菜单扫描根为 `Start Menu` 本身，包含根级 `.lnk`
+- 已忽略栏：与未分组平级，按原因折叠分组并支持搜索；组头吸顶；开始菜单自动忽略组行尾可「取消忽略」；折叠组抽成通用 `AccordionSection`
+- 全部应用栏：可选「包含已忽略项」，在应用列表下方追加自动忽略项与手动忽略应用并参与搜索；默认不加载
 - 手动忽略：应用行尾入口，状态落库；已忽略栏顶部独立分组，可取消忽略，拖入分组时自动恢复
 - 统一行布局：RowLayout 六列，AppRow / IgnoredShortcutRow / ManualIgnoredAppRow 覆盖应用、规则忽略与手动忽略行；备注单行 10 字、只在中间列、无备注 hover 显示添加、参与搜索，路径仅 hover；备注落库，重启保留
-- 帮助/更新/卸载规则区分产品名与功能入口；重复快捷方式单独计数
+- 开始菜单自动忽略：只按目标文件名 / 名称关键词 / 系统目录识别非主体应用，统一原因 `start-auto-ignore`，允许误伤；取消忽略名单存 `meta.start_ignore_restored`，可随分组信息导出 / 导入；重复快捷方式与坏链接静默跳过
 - 近期变化栏：侧栏顶部第一入口，新增 / 恢复 / 缺失三分组块；`apps.status_changed_at` 记录状态变化时间（schema v2）；窗口天数在栏内「最近 n 天」输入，1–365 写入 `meta.recent_window_days`；判定与过滤在 `src/lib/recent-changes.ts`
 - 图标缓存优化：`pg-icon://` 协议、扫描无变化跳过二次刷新、失败负缓存、`.lnk` mtime 失效判断
 - 扫描状态：右下角进度条显示阶段与进度，扫描结束后底部居中显示结果提示；刷新按钮固定宽度、扫描期间禁用

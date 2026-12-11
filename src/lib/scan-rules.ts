@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 
 export interface ShortcutCandidate {
   id: string;
@@ -35,6 +35,35 @@ export function cleanShortcutName(fileName: string): string {
 
 function normalizeComparable(value: string): string {
   return value.replace(/\s+/gu, "").toLowerCase();
+}
+
+const AUTO_IGNORE_DIRS = new Set([
+  "windows 附件",
+  "windows 管理工具",
+  "windows 系统工具",
+  "windows 辅助工具",
+  "windows powershell",
+  "windows accessories",
+  "windows kits",
+  "accessibility",
+  "administrative tools",
+  "system tools",
+]);
+
+/** 开始菜单自动忽略：常见非主体应用；允许误伤，误伤可通过取消忽略恢复 */
+export function isStartAutoIgnored(name: string, target: string, relativePath: string): boolean {
+  const base = basename(target).toLowerCase();
+  const lower = name.toLowerCase();
+
+  if (/unins|uninstall|uninst/u.test(base)) return true;
+  if (/^(setup|install)|update|updater/u.test(base)) return true;
+  if (/help|readme|about|manual|documentation/u.test(base)) return true;
+
+  if (/卸载|帮助|关于|说明|手册|教程|更新|升级|官网|修复/u.test(lower)) return true;
+  if (/help|readme|about|manual|documentation|uninstall|update|repair/u.test(lower)) return true;
+
+  const segments = relativePath.toLowerCase().split(/[\\/]/u);
+  return AUTO_IGNORE_DIRS.has(lower) || segments.some((segment) => AUTO_IGNORE_DIRS.has(segment));
 }
 
 /** 同一 exe 的多个快捷方式只保留一个；按相对路径长度、名称稳定选择 */
