@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { launchApp, makeWorkdir } from "./e2e-helper";
+import { launchApp, makeWorkdir, refreshLibrary } from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
 test("应用行右键菜单提供启动与两项路径定位", async ({ slot }) => {
@@ -80,6 +80,43 @@ test("Store 自动忽略行右键菜单：路径项置灰", async () => {
     await expect(menu.getByRole("menuitem", { name: "打开目标路径", exact: true })).toBeDisabled();
     await expect(menu.getByRole("menuitem", { name: "打开链接路径", exact: true })).toBeDisabled();
     await page.keyboard.press("Escape");
+  } finally {
+    await app.close().catch(() => undefined);
+    rmSync(base, { recursive: true, maxRetries: 3, retryDelay: 100 });
+  }
+});
+
+test("Store 自动忽略行可取消忽略并保持", async () => {
+  const base = await makeWorkdir("pg-store-restore-");
+  const appData = join(base, "appdata");
+  const scanDir = join(base, "scan");
+  mkdirSync(appData, { recursive: true });
+  mkdirSync(scanDir, { recursive: true });
+  const storeJson = JSON.stringify([
+    {
+      Name: "打包应用",
+      AppID: "Test.Pkg_8wekyb3d8bbwe!App",
+      SignatureKind: "System",
+      IconSource: "",
+    },
+  ]);
+  const { app, page } = await launchApp(appData, scanDir, [], { PG_STORE_JSON: storeJson });
+  try {
+    await page.getByRole("button", { name: "已忽略", exact: true }).click();
+    await page.getByRole("button", { name: "Store 自动忽略应用", exact: true }).click();
+    await page.getByRole("button", { name: "取消忽略「打包应用」", exact: true }).click();
+    await expect(page.getByText("已恢复「打包应用」", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "已忽略", exact: true })).toContainText("0");
+
+    await page.getByRole("button", { name: "未分组", exact: true }).click();
+    const row = page.getByRole("row", { name: "打包应用", exact: true });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("store");
+
+    /* 再扫一次：恢复名单生效，不会回到忽略栏 */
+    await refreshLibrary(page);
+    await expect(page.getByRole("button", { name: "已忽略", exact: true })).toContainText("0");
+    await expect(page.getByRole("row", { name: "打包应用", exact: true })).toBeVisible();
   } finally {
     await app.close().catch(() => undefined);
     rmSync(base, { recursive: true, maxRetries: 3, retryDelay: 100 });

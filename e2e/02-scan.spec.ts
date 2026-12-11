@@ -1,7 +1,45 @@
-import { writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createShortcut, refreshLibrary } from "./e2e-helper";
+import {
+  createFakeExe,
+  createShortcut,
+  launchApp,
+  makeWorkdir,
+  refreshLibrary,
+} from "./e2e-helper";
 import { expect, test } from "./fixtures";
+
+test("自动忽略行拖入分组：取消忽略并直接归组", async () => {
+  const base = await makeWorkdir("pg-ignore-drag-");
+  const appData = join(base, "appdata");
+  const scanDir = join(base, "scan");
+  mkdirSync(appData, { recursive: true });
+  createShortcut(scanDir, "测试应用 帮助", createFakeExe(join(base, "apps"), "fake-2"));
+  const { app, page } = await launchApp(appData, scanDir);
+  try {
+    await page.getByRole("button", { name: "已忽略", exact: true }).click();
+    await page.getByRole("button", { name: "开始菜单自动忽略应用", exact: true }).click();
+
+    await page.getByRole("button", { name: "新建分组", exact: true }).click();
+    await page.getByLabel("分组名").fill("自动组");
+    await page.getByRole("button", { name: "创建分组", exact: true }).click();
+
+    const handle = page.getByTitle("拖动「测试应用 帮助」到分组", { exact: true });
+    const groupNav = page.getByRole("button", { name: "自动组", exact: true });
+    await handle.dragTo(groupNav);
+
+    await expect(
+      page.getByText("已恢复「测试应用 帮助」并加入「自动组」", { exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "已忽略", exact: true })).toContainText("0");
+    await expect(groupNav).toContainText("1");
+    await groupNav.click();
+    await expect(page.getByRole("row", { name: "测试应用 帮助", exact: true })).toBeVisible();
+  } finally {
+    await app.close().catch(() => undefined);
+    rmSync(base, { recursive: true, maxRetries: 3, retryDelay: 100 });
+  }
+});
 
 test("开始菜单自动忽略非主体应用，可取消忽略", async ({ slot }) => {
   const { page } = slot;

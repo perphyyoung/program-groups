@@ -218,13 +218,13 @@ function runStoreScript(
 
 export async function scanStoreApps(
   onProgress?: (progress: ScanProgress) => void,
-  options: { withIcons?: boolean } = {},
+  options: { withIcons?: boolean; restoredIds?: ReadonlySet<string> } = {},
 ): Promise<StoreScanResult> {
   const fixture = process.env["PG_STORE_JSON"];
   if (fixture !== undefined) {
     onProgress?.({ phase: "store", done: 0, total: 1, detail: "读取 fixture" });
     try {
-      const result = classifyStoreApps(parseStoreApps(JSON.parse(fixture)));
+      const result = classifyStoreApps(parseStoreApps(JSON.parse(fixture)), options.restoredIds);
       onProgress?.({ phase: "store", done: 1, total: 1, detail: "完成" });
       return { ok: true, ...result };
     } catch (error) {
@@ -237,7 +237,7 @@ export async function scanStoreApps(
 
   try {
     const raw = await runStoreScript(options.withIcons === true, onProgress);
-    const result = classifyStoreApps(parseStoreApps(JSON.parse(raw)));
+    const result = classifyStoreApps(parseStoreApps(JSON.parse(raw)), options.restoredIds);
     return { ok: true, ...result };
   } catch (error) {
     log.warn(`[scan] Store 扫描失败: ${error instanceof Error ? error.message : String(error)}`);

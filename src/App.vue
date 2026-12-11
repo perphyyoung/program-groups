@@ -5,8 +5,7 @@ import AppRow from "./components/AppRow.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import FilterChip from "./components/FilterChip.vue";
 import GroupDialog from "./components/GroupDialog.vue";
-import IgnoredShortcutRow from "./components/IgnoredShortcutRow.vue";
-import ManualIgnoredAppRow from "./components/ManualIgnoredAppRow.vue";
+import IgnoredRow from "./components/IgnoredRow.vue";
 import MissingAppRow from "./components/MissingAppRow.vue";
 import RecentChangeRow from "./components/RecentChangeRow.vue";
 import RowHeader from "./components/RowHeader.vue";
@@ -48,6 +47,7 @@ import type {
   IconSettings,
   IconUpdateProgress,
   IgnoredItem,
+  IgnoredRestoreItem,
   IgnoreReason,
   ScanProgress,
   ScanSummary,
@@ -570,33 +570,55 @@ async function manualIgnore(app: AppEntry): Promise<void> {
   }
 }
 
-async function restoreManual(app: AppEntry): Promise<void> {
+function ignoredPayloadForApp(app: AppEntry): IgnoredRestoreItem {
+  return {
+    id: app.id,
+    name: app.name,
+    source: app.source,
+    launchKind: app.launchKind,
+    launchPath: app.launchPath,
+    exePath: app.exePath,
+  };
+}
+
+function ignoredPayloadForItem(item: IgnoredItem): IgnoredRestoreItem {
+  return {
+    id: item.id ?? "",
+    name: item.name,
+    source: item.source,
+    launchKind: item.launchKind,
+    launchPath: item.launchPath,
+    /* Store 忽略项的 target 是 AUMID，不能当 exe 路径 */
+    exePath: item.source === "store" ? "" : item.target,
+    ...(item.shortcutPath ? { shortcutPath: item.shortcutPath } : {}),
+  };
+}
+
+async function restoreIgnored(payload: IgnoredRestoreItem, groupId?: string): Promise<void> {
   try {
-    await window.api.manualRestore(app.id);
+    await window.api.restoreIgnored(payload, groupId);
+    ignoredItems.value = ignoredItems.value.filter((row) => row.id !== payload.id);
     await load();
-    showToast(`已恢复「${app.name}」`, "info");
+    showToast(
+      groupId
+        ? `已恢复「${payload.name}」并加入「${groupName(groupId)}」`
+        : `已恢复「${payload.name}」`,
+      "info",
+    );
   } catch (error) {
     showToast(errorMessage(error), "error");
   }
 }
 
-async function restoreStartIgnored(item: IgnoredItem): Promise<void> {
-  if (!item.id || !item.shortcutPath) return;
+async function onDropIgnored(groupId: string, raw: string): Promise<void> {
+  let payload: IgnoredRestoreItem;
   try {
-    await window.api.restoreStartIgnored(item.id, item.name, item.target, item.shortcutPath);
-    /* 只移除该 exe 的忽略项，不重扫 */
-    ignoredItems.value = ignoredItems.value.filter((row) => row.id !== item.id);
-    await load();
-    showToast(`已恢复「${item.name}」`, "info");
-  } catch (error) {
-    showToast(errorMessage(error), "error");
+    payload = JSON.parse(raw) as IgnoredRestoreItem;
+  } catch {
+    showToast("拖拽数据解析失败", "error");
+    return;
   }
-}
-
-function onManualDragStart(app: AppEntry, event: DragEvent): void {
-  dragIds.value = [app.id];
-  event.dataTransfer?.setData("application/x-pg-apps", JSON.stringify([app.id]));
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  await restoreIgnored(payload, groupId);
 }
 
 function onDragEnd(): void {
@@ -1279,6 +1301,7 @@ onBeforeUnmount(() => {
         @sort-direction-change="setGroupSortDirection"
         @reorder="reorderGroups"
         @drop-apps="onDropApps"
+        @drop-ignored="onDropIgnored"
       />
 
       <main class="relative flex min-w-0 flex-1 flex-col">
@@ -1417,32 +1440,22 @@ onBeforeUnmount(() => {
                       <col />
                     </colgroup>
                     <tbody>
-                      <AppRow
+                      <IgnoredRow
                         v-for="app in manualIgnoredMatches"
                         :key="app.id"
-                        variant="flat"
-                        :app="app"
-                        :selected="false"
-                        :dragging="dragIds.includes(app.id)"
-                        :note="appNote(app.id)"
+                        :name="app.name"
+                        :source="app.source"
+                        :title="`${app.name}\n${app.exePath}\n拖动左侧握把可归组；右键查看更多`"
+                        :drag-payload="ignoredPayloadForApp(app)"
+                        :icon-url="app.iconUrl"
+                        :date="app.firstSeenAt"
                         :group-names="groupNamesOf(app)"
-                        @run="launch(app)"
-                        @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                        @dragstart="onManualDragStart(app, $event)"
-                        @dragend="onDragEnd"
+                        :note="appNote(app.id)"
                         @save-note="saveAppNote(app.id, $event)"
-                      >
-                        <template #actions>
-                          <button
-                            type="button"
-                            class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-300 transition hover:border-white/20 hover:bg-white/10"
-                            :aria-label="`取消忽略「${app.name}」`"
-                            @click.stop="restoreManual(app)"
-                          >
-                            取消忽略
-                          </button>
-                        </template>
-                      </AppRow>
+                        @run="launch(app)"
+                        @restore="restoreIgnored(ignoredPayloadForApp(app))"
+                        @contextmenu="openRowMenu($event, appMenuSpec(app))"
+                      />
                     </tbody>
                   </table>
                 </div>
@@ -1477,16 +1490,19 @@ onBeforeUnmount(() => {
                     <col />
                   </colgroup>
                   <tbody>
-                    <IgnoredShortcutRow
+                    <IgnoredRow
                       v-for="item in group.items"
                       :key="item.launchPath"
-                      :item="item"
+                      :name="item.name"
+                      :source="item.source"
+                      :title="item.target || '（无目标）'"
+                      :drag-payload="ignoredPayloadForItem(item)"
                       :note="shortcutNote(item.launchPath)"
                       :meta-label="item.keptAs ? `已收录为「${item.keptAs}」` : undefined"
                       :meta-title="item.keptAs ? `已收录为「${item.keptAs}」` : undefined"
                       @save-note="saveShortcutNote(item.launchPath, $event)"
                       @run="runShortcut(item)"
-                      @restore="restoreStartIgnored(item)"
+                      @restore="restoreIgnored(ignoredPayloadForItem(item))"
                       @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
                     />
                   </tbody>
@@ -1715,25 +1731,33 @@ onBeforeUnmount(() => {
                   <col />
                 </colgroup>
                 <tbody>
-                  <ManualIgnoredAppRow
+                  <IgnoredRow
                     v-for="app in manualIgnoredMatches"
                     :key="app.id"
-                    :app="app"
+                    :name="app.name"
+                    :source="app.source"
+                    :title="app.exePath"
+                    :drag-payload="ignoredPayloadForApp(app)"
+                    :icon-url="app.iconUrl"
                     :note="appNote(app.id)"
+                    meta-label="手动忽略"
                     @save-note="saveAppNote(app.id, $event)"
                     @run="launch(app)"
                     @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                    @restore="restoreManual(app)"
+                    @restore="restoreIgnored(ignoredPayloadForApp(app))"
                   />
-                  <IgnoredShortcutRow
+                  <IgnoredRow
                     v-for="item in ignoredMatches"
                     :key="item.launchPath"
-                    :item="item"
+                    :name="item.name"
+                    :source="item.source"
+                    :title="item.target || '（无目标）'"
+                    :drag-payload="ignoredPayloadForItem(item)"
                     :note="shortcutNote(item.launchPath)"
                     :meta-label="reasonLabel(item.reason)"
                     @save-note="saveShortcutNote(item.launchPath, $event)"
                     @run="runShortcut(item)"
-                    @restore="restoreStartIgnored(item)"
+                    @restore="restoreIgnored(ignoredPayloadForItem(item))"
                     @contextmenu="openRowMenu($event, shortcutMenuSpec(item))"
                   />
                 </tbody>

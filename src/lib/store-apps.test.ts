@@ -94,10 +94,34 @@ describe("store apps", () => {
       "store-auto-ignore",
     ]);
     expect(result.ignored[0]).toMatchObject({
+      id: appIdForAumid("SystemApp_8wekyb3d8bbwe!App"),
       source: "store",
       launchKind: "aumid",
       launchPath: "SystemApp_8wekyb3d8bbwe!App",
     });
     expect(result.ignored[0]?.shortcutPath).toBeUndefined();
+  });
+
+  it("恢复名单内的打包应用按应用处理", () => {
+    const systemAumid = "SystemApp_8wekyb3d8bbwe!App";
+    const result = classifyStoreApps(
+      [
+        {
+          name: "系统应用",
+          aumid: systemAumid,
+          signatureKind: "System",
+          iconSource: "C:\\Apps\\logo.png",
+        },
+      ],
+      new Set([appIdForAumid(systemAumid)]),
+    );
+    expect(result.ignored).toEqual([]);
+    expect(result.apps[0]).toMatchObject({
+      id: appIdForAumid(systemAumid),
+      name: "系统应用",
+      source: "store",
+      launchKind: "aumid",
+      exePath: "",
+    });
   });
 });

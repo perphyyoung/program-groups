@@ -37,7 +37,7 @@ import {
   getGroupSortDirection,
   getGroupSortMode,
   getRecentWindowDays,
-  getStartIgnoreRestored,
+  getIgnoreRestored,
   groupExists,
   listActiveApps,
   listGroups,
@@ -54,7 +54,7 @@ import {
   renameGroup,
   reorderGroups,
   restoreManualApp,
-  restoreStartIgnoredApp,
+  restoreIgnoredApp,
   serializeDatabase,
   restoreBackupData,
   setGroupSortDirection,
@@ -92,6 +92,7 @@ import {
 } from "./scan";
 import { scanStoreApps, type StoreScanResult } from "./store-scan";
 import { scanGreenDirs } from "../src/lib/green-rules";
+import { appIdForAumid } from "../src/lib/store-apps";
 import { isGroupSortDirection, isGroupSortMode } from "../src/lib/group-order";
 import { isRecentWindowDays } from "../src/lib/recent-changes";
 import type {
@@ -106,6 +107,7 @@ import type {
   IconUpdateOptions,
   IconUpdateProgress,
   IconUpdateResult,
+  IgnoredRestoreItem,
   LibraryData,
   ScanProgress,
   ScanSummary,
@@ -287,7 +289,7 @@ async function runScan(
     };
 
     const startResult: StartMenuScanResult = sources.includes("start")
-      ? scanStartMenu(onProgress, getStartIgnoreRestored())
+      ? scanStartMenu(onProgress, getIgnoreRestored())
       : {
           candidates: [],
           scanned: 0,
@@ -297,7 +299,7 @@ async function runScan(
           duplicateItems: [],
         };
     const storeResult: StoreScanResult = sources.includes("store")
-      ? await scanStoreApps(onProgress)
+      ? await scanStoreApps(onProgress, { restoredIds: getIgnoreRestored() })
       : { ok: false, apps: [], ignored: [] };
     const greenResult = sources.includes("green")
       ? scanGreenDirs(greenRoots(), onProgress)
@@ -389,7 +391,7 @@ async function updateIcons(
     const sendProgress = (progress: IconUpdateProgress): void => {
       sender.send("icons:progress", progress);
     };
-    const startCandidates = scanStartMenu(undefined, getStartIgnoreRestored()).candidates;
+    const startCandidates = scanStartMenu(undefined, getIgnoreRestored()).candidates;
     const storeTasks: StoreIconCandidate[] = [];
     {
       const storeResult = await scanStoreApps(
@@ -403,7 +405,7 @@ async function updateIcons(
             failed: 0,
           });
         },
-        { withIcons: true },
+        { withIcons: true, restoredIds: getIgnoreRestored() },
       );
       if (!storeResult.ok) throw new Error("Store 扫描失败");
       /* stub 包的清单 Logo 不可读，但 AUMID 仍可走 shell:AppsFolder 取图，统一交给 Shell */
@@ -582,6 +584,68 @@ function startMenuShortcutPath(value: unknown): { path: string } | { error: stri
   );
   if (!inStartMenu) return { error: "快捷方式不在开始菜单目录内" };
   return { path: resolved };
+}
+
+function assertIgnoredRestore(value: unknown): IgnoredRestoreItem {
+  if (!value || typeof value !== "object") throw new Error("忽略项数据无效");
+  const item = value as Record<string, unknown>;
+  const id = assertId(item["id"]);
+  const name = item["name"];
+  const source = item["source"];
+  const launchKind = item["launchKind"];
+  const launchPath = item["launchPath"];
+  const exePath = item["exePath"];
+  if (typeof name !== "string" || !name.trim()) throw new Error("名称无效");
+  if (source !== "start" && source !== "store" && source !== "green") throw new Error("来源无效");
+  if (launchKind !== "lnk" && launchKind !== "aumid" && launchKind !== "exe") {
+    throw new Error("启动方式无效");
+  }
+  if (typeof launchPath !== "string" || !launchPath.trim()) throw new Error("启动路径无效");
+  if (typeof exePath !== "string") throw new Error("目标路径无效");
+  const shortcutPath = item["shortcutPath"];
+  return {
+    id,
+    name,
+    source,
+    launchKind,
+    launchPath,
+    exePath,
+    ...(typeof shortcutPath === "string" && shortcutPath ? { shortcutPath } : {}),
+  };
+}
+
+/** 把自动忽略项还原成应用记录：开始菜单取 .lnk，Store 取 AUMID */
+function appForIgnoredRestore(item: IgnoredRestoreItem): ScannedApp {
+  if (item.source === "store") {
+    if (appIdForAumid(item.launchPath) !== item.id) throw new Error("Store 应用标识不匹配");
+    return {
+      id: item.id,
+      name: item.name,
+      launchPath: item.launchPath,
+      launchKind: "aumid",
+      exePath: "",
+      source: "store",
+      iconFile:
+        resolveCachedIcons([{ id: item.id, source: "store" }], dataRoot()).icons.get(item.id) ??
+        null,
+    };
+  }
+  if (item.source === "start") {
+    const shortcut = startMenuShortcutPath(item.shortcutPath);
+    if ("error" in shortcut) throw new Error(shortcut.error);
+    return {
+      id: item.id,
+      name: item.name,
+      launchPath: shortcut.path,
+      launchKind: "lnk",
+      exePath: normalizeExePath(item.exePath),
+      source: "start",
+      iconFile:
+        resolveCachedIcons([{ id: item.id, source: "start" }], dataRoot()).icons.get(item.id) ??
+        null,
+    };
+  }
+  throw new Error("该来源不支持恢复");
 }
 
 function pathExists(value: unknown): boolean {
@@ -997,36 +1061,22 @@ ipcMain.handle("apps:manualRestore", (_event, appId: unknown) =>
   }),
 );
 
-ipcMain.handle(
-  "startIgnore:restore",
-  (_event, appId: unknown, name: unknown, target: unknown, shortcutPath: unknown) =>
-    handleIpc("startIgnore:restore", () => {
-      const id = assertId(appId);
-      if (typeof name !== "string" || !name.trim()) throw new Error("名称无效");
-      if (typeof target !== "string" || !target.trim()) throw new Error("目标路径无效");
-      const shortcut = startMenuShortcutPath(shortcutPath);
-      if ("error" in shortcut) throw new Error(shortcut.error);
-      restoreStartIgnoredApp(id);
-      log.info(`[ignored] restoreStart=${id}`);
+ipcMain.handle("ignored:restore", (_event, raw: unknown, groupId: unknown) =>
+  handleIpc("ignored:restore", () => {
+    const item = assertIgnoredRestore(raw);
+    const group = groupId === undefined || groupId === null ? null : assertId(groupId);
+    if (listManualIgnoredIds().has(item.id)) {
+      restoreManualApp(item.id);
+    } else {
+      restoreIgnoredApp(item.id);
       /* 同一 exe 已有可见入口时不覆盖它的名称与启动路径 */
-      if (getApp(id)?.status === "active") return;
-      reconcile(
-        [
-          {
-            id,
-            name,
-            launchPath: shortcut.path,
-            launchKind: "lnk",
-            exePath: normalizeExePath(target),
-            source: "start",
-            iconFile:
-              resolveCachedIcons([{ id, source: "start" }], dataRoot()).icons.get(id) ?? null,
-          },
-        ],
-        new Date().toISOString(),
-        new Set<AppSource>(),
-      );
-    }),
+      if (getApp(item.id)?.status !== "active") {
+        reconcile([appForIgnoredRestore(item)], new Date().toISOString(), new Set<AppSource>());
+      }
+    }
+    if (group) addMembers([item.id], group);
+    log.info(`[ignored] restore=${item.id} group=${group ?? "-"}`);
+  }),
 );
 
 ipcMain.handle("notes:set", (_event, key: unknown, note: unknown) =>

@@ -42,27 +42,37 @@ export function parseStoreApps(raw: unknown): StoreAppRecord[] {
   return Array.from(byAumid.values());
 }
 
-/** 只有 Store / Developer 签名进入应用；其他打包应用统一进已忽略 */
-export function classifyStoreApps(records: StoreAppRecord[]): {
+/** 只有 Store / Developer 签名进入应用；其他打包应用统一进已忽略，恢复名单内的按应用处理 */
+export function classifyStoreApps(
+  records: StoreAppRecord[],
+  restoredIds: ReadonlySet<string> = new Set(),
+): {
   apps: ScannedApp[];
   ignored: IgnoredItem[];
 } {
   const apps: ScannedApp[] = [];
   const ignored: IgnoredItem[] = [];
   for (const record of records) {
-    if (record.signatureKind === "Store" || record.signatureKind === "Developer") {
-      apps.push({
-        id: appIdForAumid(record.aumid),
-        name: record.name,
-        launchPath: record.aumid,
-        launchKind: "aumid",
-        exePath: "",
-        source: "store",
-        iconFile: null,
-        iconSource: record.iconSource,
-      });
+    const id = appIdForAumid(record.aumid);
+    const app: ScannedApp = {
+      id,
+      name: record.name,
+      launchPath: record.aumid,
+      launchKind: "aumid",
+      exePath: "",
+      source: "store",
+      iconFile: null,
+      iconSource: record.iconSource,
+    };
+    if (
+      record.signatureKind === "Store" ||
+      record.signatureKind === "Developer" ||
+      restoredIds.has(id)
+    ) {
+      apps.push(app);
     } else {
       ignored.push({
+        id,
         name: record.name,
         target: record.aumid,
         reason: "store-auto-ignore",

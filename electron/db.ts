@@ -455,7 +455,7 @@ export function collectGroupingData(): GroupingExportSource {
     }
   }
   const restoredAutoIgnored: GroupingAppRef[] = [];
-  for (const id of getStartIgnoreRestored()) {
+  for (const id of getIgnoreRestored()) {
     const app = appsById.get(id);
     if (!app) continue;
     restoredAutoIgnored.push({
@@ -595,7 +595,7 @@ export function applyGroupingImport(file: GroupingFile): GroupingImportResult {
       }
     }
     if (file.restoredAutoIgnored) {
-      setStartIgnoreRestored(file.restoredAutoIgnored.map((ref) => groupingAppId(ref)));
+      setIgnoreRestored(file.restoredAutoIgnored.map((ref) => groupingAppId(ref)));
     }
     database.exec("COMMIT");
     return {
@@ -746,13 +746,17 @@ export function restoreManualApp(appId: string): void {
   requireDb().prepare("DELETE FROM manual_ignores WHERE app_id = ?").run(appId);
 }
 
-const START_IGNORE_RESTORED_KEY = "start_ignore_restored";
+const IGNORE_RESTORED_KEY = "ignore_restored";
+/** v1 只存开始菜单恢复项；读取时回退，写入新键 */
+const LEGACY_START_IGNORE_RESTORED_KEY = "start_ignore_restored";
 
-/** 已取消开始菜单自动忽略的应用 id；存 meta，随全量备份一起迁移 */
-export function getStartIgnoreRestored(): Set<string> {
-  const row = requireDb()
-    .prepare("SELECT value FROM meta WHERE key = ?")
-    .get(START_IGNORE_RESTORED_KEY) as { value: string } | undefined;
+/** 已取消自动忽略的应用 id（start 哈希 / store: 哈希）；存 meta，随全量备份一起迁移 */
+export function getIgnoreRestored(): Set<string> {
+  const database = requireDb();
+  const row = (database.prepare("SELECT value FROM meta WHERE key = ?").get(IGNORE_RESTORED_KEY) ??
+    database
+      .prepare("SELECT value FROM meta WHERE key = ?")
+      .get(LEGACY_START_IGNORE_RESTORED_KEY)) as { value: string } | undefined;
   if (!row) return new Set();
   try {
     const parsed: unknown = JSON.parse(row.value);
@@ -765,19 +769,19 @@ export function getStartIgnoreRestored(): Set<string> {
   }
 }
 
-export function setStartIgnoreRestored(ids: Iterable<string>): void {
+export function setIgnoreRestored(ids: Iterable<string>): void {
   const list = Array.from(new Set(ids)).filter(Boolean);
   requireDb()
     .prepare(
       "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     )
-    .run(START_IGNORE_RESTORED_KEY, JSON.stringify(list));
+    .run(IGNORE_RESTORED_KEY, JSON.stringify(list));
 }
 
-export function restoreStartIgnoredApp(appId: string): void {
-  const ids = getStartIgnoreRestored();
+export function restoreIgnoredApp(appId: string): void {
+  const ids = getIgnoreRestored();
   ids.add(appId);
-  setStartIgnoreRestored(ids);
+  setIgnoreRestored(ids);
 }
 
 export function listNotes(): Record<string, string> {

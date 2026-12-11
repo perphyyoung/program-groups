@@ -28,6 +28,7 @@ const emit = defineEmits<{
   sortDirectionChange: [direction: GroupSortDirection];
   reorder: [ids: string[]];
   dropApps: [groupId: string, appIds: string[]];
+  dropIgnored: [groupId: string, raw: string];
 }>();
 
 const overGroupId = ref<string | null>(null);
@@ -287,7 +288,10 @@ onBeforeUnmount(() => {
 });
 
 function onDragEnter(event: DragEvent, groupId: string): void {
-  if (!event.dataTransfer?.types.includes("application/x-pg-apps")) return;
+  const types = event.dataTransfer?.types ?? [];
+  if (!types.includes("application/x-pg-apps") && !types.includes("application/x-pg-ignored")) {
+    return;
+  }
   overGroupId.value = groupId;
 }
 
@@ -306,6 +310,11 @@ function onDragOver(event: DragEvent): void {
 function onDrop(event: DragEvent, groupId: string): void {
   event.preventDefault();
   overGroupId.value = null;
+  const ignored = event.dataTransfer?.getData("application/x-pg-ignored");
+  if (ignored) {
+    emit("dropIgnored", groupId, ignored);
+    return;
+  }
   const raw = event.dataTransfer?.getData("application/x-pg-apps");
   if (!raw) return;
   try {

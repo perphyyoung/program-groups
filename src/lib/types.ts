@@ -83,7 +83,7 @@ export type IgnoreReason =
   | "duplicate";
 
 export interface IgnoredItem {
-  /** 自动忽略项的稳定 id（exe 路径哈希），用于取消忽略 */
+  /** 自动忽略项的稳定 id（exe 路径哈希 / AUMID 哈希），用于取消忽略 */
   id?: string;
   name: string;
   target: string;
@@ -96,6 +96,18 @@ export interface IgnoredItem {
   shortcutPath?: string;
   /** 仅重复项：与该快捷方式指向同一应用、且已被收录的名称 */
   keptAs?: string;
+}
+
+/** 取消忽略 / 拖拽归组时渲染进程传给主进程的最小应用信息 */
+export interface IgnoredRestoreItem {
+  id: string;
+  name: string;
+  source: AppSource;
+  launchKind: AppLaunchKind;
+  launchPath: string;
+  exePath: string;
+  /** 开始菜单忽略项的 .lnk 绝对路径 */
+  shortcutPath?: string;
 }
 
 export interface ScanSummary {

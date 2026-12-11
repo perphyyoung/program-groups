@@ -20,7 +20,7 @@ import {
   getGreenDirs,
   getGroupSortDirection,
   getGroupSortMode,
-  getStartIgnoreRestored,
+  getIgnoreRestored,
   listActiveApps,
   listGroups,
   listManualIgnoredIds,
@@ -35,7 +35,7 @@ import {
   renameGroup,
   reorderGroups,
   restoreManualApp,
-  restoreStartIgnoredApp,
+  restoreIgnoredApp,
   setGroupSortDirection,
   setGroupSortMode,
   setGreenDirs,
@@ -349,7 +349,7 @@ describe("database", () => {
     manualIgnoreApp(idB);
     setNote(appNoteKey(idA), "常用");
     setNote(shortcutNoteKey("C:\\Start\\Help.lnk"), "帮助");
-    restoreStartIgnoredApp(idA);
+    restoreIgnoredApp(idA);
 
     const exported = buildGroupingFile(collectGroupingData());
     expect(exported.groups.map((group) => group.name)).toEqual(["旧组"]);
@@ -421,7 +421,7 @@ describe("database", () => {
       [appNoteKey(ghostId)]: "待装",
       [shortcutNoteKey("C:\\Start\\Help.lnk")]: "帮助",
     });
-    expect(getStartIgnoreRestored()).toEqual(new Set([idA, ghostId]));
+    expect(getIgnoreRestored()).toEqual(new Set([idA, ghostId]));
 
     /* 扫描到同一 exe 时按占位记录的 id 恢复 active，归属与备注保留 */
     reconcile([{ ...app(ghostId, "Ghost"), exePath: ghostExe }], "2026-12-11T01:00:00.000Z");
@@ -431,7 +431,7 @@ describe("database", () => {
 
     /* 旧文件没有 notes / restoredAutoIgnored 字段：导入不触碰现有数据 */
     const notesBefore = listNotes();
-    const restoredBefore = getStartIgnoreRestored();
+    const restoredBefore = getIgnoreRestored();
     const legacy = parseGroupingFile(
       JSON.stringify({
         app: "program-groups",
@@ -445,6 +445,6 @@ describe("database", () => {
     const legacyResult = applyGroupingImport(legacy);
     expect(legacyResult.notesIncluded).toBe(false);
     expect(listNotes()).toEqual(notesBefore);
-    expect(getStartIgnoreRestored()).toEqual(restoredBefore);
+    expect(getIgnoreRestored()).toEqual(restoredBefore);
   });
 });
