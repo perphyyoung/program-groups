@@ -5,7 +5,6 @@ import { basename, extname, join, relative, resolve } from "node:path";
 import {
   appIdForExe,
   cleanShortcutName,
-  isIgnoredShortcut,
   normalizeExePath,
   pickBestShortcuts,
   type ShortcutCandidate,
@@ -73,29 +72,11 @@ function relativeToRoot(lnkPath: string, roots: string[]): string {
   return basename(lnkPath);
 }
 
-function ignored(
-  name: string,
-  target: string,
-  shortcutPath: string,
-  reason: IgnoredItem["reason"],
-): IgnoredItem {
-  return {
-    name,
-    target,
-    shortcutPath,
-    reason,
-    source: "start",
-    launchKind: "lnk",
-    launchPath: shortcutPath,
-  };
-}
-
-/** 扫描开始菜单，返回可启动应用候选；过滤与去重都在纯函数里 */
+/** 扫描开始菜单，返回可启动应用候选；只保留目标存在的 exe，其余静默跳过 */
 export function scanStartMenu(onProgress?: (progress: ScanProgress) => void): StartMenuScanResult {
   const roots = startMenuRoots().filter((root) => existsSync(root));
   const links = roots.flatMap(collectShortcuts);
   const candidates: ShortcutCandidate[] = [];
-  const ignoredItems: IgnoredItem[] = [];
 
   links.forEach((lnkPath, index) => {
     if (index % 20 === 0) {
@@ -114,29 +95,12 @@ export function scanStartMenu(onProgress?: (progress: ScanProgress) => void): St
       iconLocation = details.icon?.trim() || null;
       iconIndex = typeof details.iconIndex === "number" ? details.iconIndex : null;
     } catch {
-      ignoredItems.push(ignored(name, "", lnkPath, "unreadable"));
       return;
     }
 
-    if (!target || extname(target).toLowerCase() !== ".exe") {
-      ignoredItems.push(ignored(name, target, lnkPath, "invalid-target"));
-      return;
-    }
-    if (!existsSync(target)) {
-      ignoredItems.push(ignored(name, target, lnkPath, "missing-target"));
-      return;
-    }
-    if (!name) {
-      ignoredItems.push(ignored("", target, lnkPath, "invalid-name"));
-      return;
-    }
-
-    const relativePath = relativeToRoot(lnkPath, roots);
-    const ignoreReason = isIgnoredShortcut(name, target, shortcutArgs, relativePath);
-    if (ignoreReason) {
-      ignoredItems.push(ignored(name, target, lnkPath, ignoreReason));
-      return;
-    }
+    if (!name) return;
+    if (!target || extname(target).toLowerCase() !== ".exe") return;
+    if (!existsSync(target)) return;
 
     const exePath = normalizeExePath(target);
     candidates.push({
@@ -149,28 +113,17 @@ export function scanStartMenu(onProgress?: (progress: ScanProgress) => void): St
       arguments: shortcutArgs,
       iconLocation,
       iconIndex,
-      relativePath,
+      relativePath: relativeToRoot(lnkPath, roots),
     });
   });
 
-  const picked = pickBestShortcuts(candidates);
-  const pickedById = new Map(picked.map((candidate) => [candidate.id, candidate]));
-  const duplicateItems: IgnoredItem[] = [];
-  for (const candidate of candidates) {
-    const kept = pickedById.get(candidate.id);
-    if (kept === candidate) continue;
-    const item = ignored(candidate.name, candidate.targetPath, candidate.launchPath, "duplicate");
-    if (kept) item.keptAs = kept.name;
-    duplicateItems.push(item);
-  }
-
   return {
-    candidates: picked,
+    candidates: pickBestShortcuts(candidates),
     scanned: links.length,
-    ignored: ignoredItems.length,
-    ignoredItems,
-    duplicate: duplicateItems.length,
-    duplicateItems,
+    ignored: 0,
+    ignoredItems: [],
+    duplicate: 0,
+    duplicateItems: [],
   };
 }
 

@@ -34,7 +34,6 @@ import {
   renameGroup,
   reorderGroups,
   restoreManualApp,
-  setEntryTypes,
   setGroupSortDirection,
   setGroupSortMode,
   setGreenDirs,
@@ -184,31 +183,6 @@ describe("database", () => {
     expect(listMissingApps()).toHaveLength(0);
     expect(listNotes()["app:b"]).toBeUndefined();
     expect(listMemberships().filter((item) => item.appId === "b")).toHaveLength(0);
-  });
-
-  it("entry_type：排除项不计入活动与缺失，有效发现后恢复", () => {
-    reconcile([app("a", "看图王"), app("b", "VLC")], "2026-11-20T00:00:00.000Z");
-    expect(setEntryTypes([{ id: "a", type: "uninstaller" }])).toBe(1);
-    expect(setEntryTypes([{ id: "a", type: "uninstaller" }])).toBe(0);
-    expect(
-      listActiveApps()
-        .map((item) => item.id)
-        .toSorted(),
-    ).toEqual(["b"]);
-    expect(countMissing()).toBe(0);
-
-    const second = reconcile([app("b", "VLC")], "2026-11-20T01:00:00.000Z");
-    expect(second.missing).toBe(1);
-    expect(countMissing()).toBe(0);
-
-    const third = reconcile([app("a", "看图王"), app("b", "VLC")], "2026-11-20T02:00:00.000Z");
-    expect(third.changed).toBe(true);
-    expect(
-      listActiveApps()
-        .map((item) => item.id)
-        .toSorted(),
-    ).toEqual(["a", "b"]);
-    expect(countMissing()).toBe(0);
   });
 
   it("旧库自动补 entry_type 列", () => {

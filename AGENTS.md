@@ -35,7 +35,7 @@
 - 拖拽归组只从行首握把发起：整行不设 `draggable`，避免与行内按钮、文本选择冲突。
 - 分组操作收进行尾「⋯」菜单：重命名 / 删除共用原生 `<dialog>`，点击遮罩不关闭；不做行内改名、不做输入组名二次确认。
 - 分组排序：手动排序下仅行首握把可拖，插入线提示落点；名称 / 创建顺序只改变展示，不覆盖 `groups.sort`；正/倒序全局持久化，手动倒序拖拽按可见顺序反写。
-- 应用分类：`status` 只表示 `active / missing`；`entry_type` 表示 `app / uninstaller / installer / system`；`source` 表示 `start / store / green`。卸载器、安装器、系统工具只改 `entry_type`，不计入应用与缺失。Store 收 `SignatureKind` 为 `Store` / `Developer` 的应用，其他打包应用进已忽略「Store 自动忽略应用」。绿色软件由用户在设置页选择目录（最多 5 个），扫描最多 3 层、单目录最多 1000 个 `.exe`，跳过符号链接，不做名称过滤；不想要的应用手动忽略，移除目录需确认并硬删该目录下应用。
+- 应用分类：`status` 只表示 `active / missing`；`source` 表示 `start / store / green`。开始菜单只收录目标存在的 exe，非 exe、坏链接、重复项静默跳过，不再按卸载/帮助/系统等规则过滤，噪声由用户手动忽略；`entry_type` 列保留但当前恒为 `app`。Store 收 `SignatureKind` 为 `Store` / `Developer` 的应用，其他打包应用进已忽略「Store 自动忽略应用」。绿色软件由用户在设置页选择目录（最多 5 个），扫描最多 3 层、单目录最多 1000 个 `.exe`，跳过符号链接，不做名称过滤；不想要的应用手动忽略，移除目录需确认并硬删该目录下应用。
 - 缺失应用是用户可清理的数据库记录：支持逐个 / 批量 / 全部硬删，同时删除分组归属与备注；不删除磁盘文件，删除前必须确认。
 - 开始菜单扫描根目录是 `Start Menu` 本身，不是 `Start Menu\Programs`：根级 `.lnk`（如 SumatraPDF）必须纳入，`Programs` 子目录递归覆盖。
 - 图标提取与扫描分离：扫描只读 `<data>/icons` 已有缓存，不提取图标；提取只在设置页手动触发，只区分增量与全量，固定处理 start / store / green 三个来源，不再是用户可选项；图标统一用 Windows Shell `IShellItemImageFactory` 批量提取（start 用 IconLocation / 目标 exe，green 用 exe，store 用 `shell:AppsFolder\<AUMID>`），Shell 失败才回退清单 Logo / `app.getFileIcon`。

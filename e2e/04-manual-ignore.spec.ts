@@ -15,7 +15,7 @@ test("手动忽略持久化，拖入分组后自动恢复", async ({ slot }) => 
   await page.getByRole("button", { name: "手动忽略「测试应用」", exact: true }).click();
   await expect(page.getByText("所有应用都已归类", { exact: true })).toBeVisible();
   const ignoredNav = page.getByRole("button", { name: "已忽略", exact: true });
-  await expect(ignoredNav).toContainText("2");
+  await expect(ignoredNav).toContainText("1");
 
   /* 全部应用勾选包含已忽略项时，手动忽略应用也出现 */
   await page.getByRole("button", { name: "全部应用", exact: true }).click();

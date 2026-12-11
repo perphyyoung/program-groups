@@ -54,7 +54,6 @@ import {
   restoreManualApp,
   serializeDatabase,
   restoreBackupData,
-  setEntryTypes,
   setGroupSortDirection,
   setGroupSortMode,
   setGreenDirs,
@@ -90,7 +89,6 @@ import {
 } from "./scan";
 import { scanStoreApps, type StoreScanResult } from "./store-scan";
 import { scanGreenDirs } from "../src/lib/green-rules";
-import { entryTypesForIgnored } from "../src/lib/entry-types";
 import { isGroupSortDirection, isGroupSortMode } from "../src/lib/group-order";
 import { isRecentWindowDays } from "../src/lib/recent-changes";
 import type {
@@ -345,10 +343,6 @@ async function runScan(
     if (storeResult.ok) scannedSources.add("store");
     if (greenResult.readable > 0) scannedSources.add("green");
     const reconciled = reconcile(discovered, scanStartedAt, scannedSources);
-    const discoveredIds = new Set(discovered.map((item) => item.id));
-    const entryTypeChanges = setEntryTypes(
-      entryTypesForIgnored(startResult.ignoredItems, discoveredIds),
-    );
     const summary: ScanSummary = {
       scanned:
         startResult.scanned +
@@ -363,7 +357,7 @@ async function runScan(
       added: reconciled.added,
       updated: reconciled.updated,
       missing: reconciled.missing,
-      changed: reconciled.changed || entryTypeChanges > 0,
+      changed: reconciled.changed,
     };
     sender.send("scan:progress", { phase: "done", done: 1, total: 1 });
     log.info(
@@ -372,8 +366,7 @@ async function runScan(
         `green=${greenApps.length} greenOk=${greenResult.readable > 0} ` +
         `greenTruncated=${greenResult.truncated} ` +
         `ignored=${summary.ignored} duplicate=${summary.duplicate} ` +
-        `added=${summary.added} missing=${summary.missing} restored=${reconciled.restored} ` +
-        `entryTypes=${entryTypeChanges}`,
+        `added=${summary.added} missing=${summary.missing} restored=${reconciled.restored}`,
     );
     return summary;
   } finally {

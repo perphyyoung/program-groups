@@ -1,4 +1,6 @@
-import { createShortcut, refreshLibrary } from "./e2e-helper";
+import { mkdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { launchApp, makeWorkdir } from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
 test("应用行右键菜单提供启动与两项路径定位", async ({ slot }) => {
@@ -47,34 +49,41 @@ test("应用行右键菜单提供启动与两项路径定位", async ({ slot }) 
   await expect(page.getByText("已选 1 项", { exact: true })).toHaveCount(0);
 });
 
-test("已忽略行右键菜单同样三项，缺失目标路径置灰", async ({ slot }) => {
-  const { page } = slot;
+test("Store 自动忽略行右键菜单：路径项置灰", async () => {
+  const base = await makeWorkdir("pg-ignore-menu-");
+  const appData = join(base, "appdata");
+  const scanDir = join(base, "scan");
+  mkdirSync(appData, { recursive: true });
+  mkdirSync(scanDir, { recursive: true });
+  const storeJson = JSON.stringify([
+    {
+      Name: "打包应用",
+      AppID: "Test.Pkg_8wekyb3d8bbwe!App",
+      SignatureKind: "System",
+      IconSource: "",
+    },
+  ]);
+  const { app, page } = await launchApp(appData, scanDir, [], { PG_STORE_JSON: storeJson });
+  try {
+    await page.getByRole("button", { name: "已忽略", exact: true }).click();
+    const group = page.getByRole("button", { name: "Store 自动忽略应用", exact: true });
+    await expect(group).toBeVisible();
+    await group.click();
 
-  createShortcut(slot.scanDir, "测试应用 失效", "C:\\PG-Missing\\missing.exe");
-  await refreshLibrary(page);
+    const row = page.getByText("打包应用", { exact: true });
+    await expect(row).toBeVisible();
+    await row.click({ button: "right" });
 
-  await page.getByRole("button", { name: "已忽略", exact: true }).click();
-  const missingGroup = page.getByRole("button", { name: "目标文件不存在", exact: true });
-  await expect(missingGroup).toBeVisible();
-  await missingGroup.click();
-
-  const missingRow = page.getByText("测试应用 失效", { exact: true });
-  await expect(missingRow).toBeVisible();
-  await missingRow.click({ button: "right" });
-
-  const menu = page.getByRole("menu", { name: "行操作", exact: true });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "启动", exact: true })).toBeEnabled();
-  await expect(menu.getByRole("menuitem", { name: "打开目标路径", exact: true })).toBeDisabled();
-  await expect(menu.getByRole("menuitem", { name: "打开链接路径", exact: true })).toBeEnabled();
-  await page.keyboard.press("Escape");
-
-  /* 全部应用栏的规则忽略行也允许启动 */
-  await page.getByRole("button", { name: "全部应用", exact: true }).click();
-  await page.getByLabel("包含已忽略项", { exact: true }).check();
-  await expect(
-    page.getByRole("button", { name: "启动「测试应用 失效」", exact: true }),
-  ).toBeVisible();
+    const menu = page.getByRole("menu", { name: "行操作", exact: true });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "启动", exact: true })).toBeEnabled();
+    await expect(menu.getByRole("menuitem", { name: "打开目标路径", exact: true })).toBeDisabled();
+    await expect(menu.getByRole("menuitem", { name: "打开链接路径", exact: true })).toBeDisabled();
+    await page.keyboard.press("Escape");
+  } finally {
+    await app.close().catch(() => undefined);
+    rmSync(base, { recursive: true, maxRetries: 3, retryDelay: 100 });
+  }
 });
 
 test("备注输入框内右键不弹出行菜单", async ({ slot }) => {

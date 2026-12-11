@@ -150,6 +150,12 @@ export function openDatabase(dbPath: string): DatabaseSync {
   db.prepare(
     `INSERT INTO meta (key, value) VALUES ('schema_version', '${SCHEMA_VERSION}') ON CONFLICT(key) DO NOTHING`,
   ).run();
+  /* 旧版按名称规则写过 entry_type；现在开始菜单只收 exe，一次性恢复为 app */
+  const entryTypeReset = db.prepare("SELECT 1 FROM meta WHERE key = 'scan_exe_only'").get();
+  if (!entryTypeReset) {
+    db.exec("UPDATE apps SET entry_type = 'app'");
+    db.prepare("INSERT INTO meta (key, value) VALUES ('scan_exe_only', '1')").run();
+  }
   return db;
 }
 
@@ -597,27 +603,6 @@ export function countMissing(): number {
     .prepare("SELECT COUNT(*) AS count FROM apps WHERE status = 'missing' AND entry_type = 'app'")
     .get() as unknown as { count: number };
   return row.count;
-}
-
-/** 写入扫描规则判定的入口类型；只更新已存在行，不新增应用 */
-export function setEntryTypes(entries: { id: string; type: EntryType }[]): number {
-  if (entries.length === 0) return 0;
-  const database = requireDb();
-  const update = database.prepare(
-    "UPDATE apps SET entry_type = ? WHERE id = ? AND entry_type <> ?",
-  );
-  let changed = 0;
-  database.exec("BEGIN");
-  try {
-    for (const entry of entries) {
-      changed += Number(update.run(entry.type, entry.id, entry.type).changes);
-    }
-    database.exec("COMMIT");
-  } catch (error) {
-    database.exec("ROLLBACK");
-    throw error;
-  }
-  return changed;
 }
 
 /** 只更新已存在应用的图标缓存路径，不新增行 */

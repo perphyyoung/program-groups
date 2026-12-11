@@ -90,7 +90,7 @@ CREATE TABLE apps (
   icon_file        TEXT,                       -- 相对数据目录的 icons/xxx.png
   source           TEXT NOT NULL DEFAULT 'start', -- 'start' | 'store' | 'green'
   status           TEXT NOT NULL DEFAULT 'active', -- 'active' | 'missing'
-  entry_type       TEXT NOT NULL DEFAULT 'app',    -- 'app' | 'uninstaller' | 'installer' | 'system'
+  entry_type       TEXT NOT NULL DEFAULT 'app',    -- 历史列，当前恒为 'app'
   first_seen_at    TEXT NOT NULL,
   last_seen_at     TEXT NOT NULL,
   status_changed_at TEXT                          -- 最近一次 active↔missing 变化；NULL 为从未变化或 v1 存量
@@ -235,7 +235,7 @@ WHERE a.status = 'active'
 - 删除分组：原生确认弹窗，标题「删除分组「X」？」，正文显示组内应用数与归属后果；取消默认聚焦，按钮取消在左、删除分组在右，等宽平分。
 - 分组默认手动排序；分组区标题右侧可切换 手动排序 / 名称排序 / 创建顺序，并用 ↑/↓ 箭头切换正序 / 倒序。手动顺序写入 `groups.sort`，排序方式写入 `meta.group_sort_mode`，方向写入 `meta.group_sort_direction`；名称 / 创建顺序只改变展示，不覆盖手动顺序。
 - 手动排序下从分组行首握把拖拽排序，或聚焦握把后 `Alt+↑/↓` 移动；拖动中只显示 2px 插入线，其它行不位移。倒序拖拽按可见顺序操作，提交时反写为手动升序。
-- 扫描时对忽略项中的卸载器 / 安装器 / 系统工具写 `entry_type`；只更新已存在的 app 行，不新增应用。`missing-target` / `unreadable` / `invalid-target` 不改类型，真实应用损坏仍按缺失处理。
+- 开始菜单只收录目标存在的 exe，非 exe、坏链接、重复项静默跳过；不再按卸载 / 帮助 / 系统等规则写 `entry_type`。`entry_type` 列保留但当前恒为 `app`，首次启动一次性 `UPDATE apps SET entry_type = 'app'`。
 - MVP 分组顺序中手动顺序可调整；不做跨侧栏排序。
 
 ### 5.4 计数口径
@@ -244,7 +244,7 @@ WHERE a.status = 'active'
 - 分组计数 = 该组内 `active` 且 `entry_type = 'app'` 的应用数。
 - 「未分组」= `active` 且 `entry_type = 'app'` 且没有任何归属。
 - `missing` 且 `entry_type = 'app'` 的应用不计入以上任何计数，但保留关系；界面底部单独提示缺失数。
-- 卸载器 / 安装器 / 系统工具只保留 `entry_type` 标记，不计入应用、未分组或缺失；分组与备注保留，恢复为有效应用时自动回到列表。
+- `entry_type` 当前恒为 `app`，不再区分卸载器 / 安装器 / 系统工具；这些 exe 会进入应用列表，由用户手动忽略。
 
 ## 6. 启动与搜索（下游）
 
