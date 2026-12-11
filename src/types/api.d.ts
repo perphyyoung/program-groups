@@ -2,6 +2,9 @@ import type {
   BackupStats,
   GreenDirEntry,
   GreenRemoveResult,
+  GroupingImportPreview,
+  GroupingImportResult,
+  GroupingStats,
   GroupsData,
   GroupSortDirection,
   GroupSortMode,
@@ -24,6 +27,9 @@ export interface Api {
   backupExport(): Promise<{ path: string | null; stats: BackupStats }>;
   backupPickImport(): Promise<{ filePath: string; stats: BackupStats } | null>;
   backupApplyImport(filePath: string): Promise<{ apps: number; groups: number }>;
+  groupingExport(): Promise<{ path: string | null; stats: GroupingStats }>;
+  groupingPickImport(): Promise<{ filePath: string; stats: GroupingImportPreview } | null>;
+  groupingApplyImport(filePath: string): Promise<GroupingImportResult>;
   iconSettings(): Promise<IconSettings>;
   updateIcons(options: IconUpdateOptions): Promise<IconUpdateResult>;
   listGreenDirs(): Promise<GreenDirEntry[]>;

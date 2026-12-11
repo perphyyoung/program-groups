@@ -5,8 +5,10 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addMembers,
+  applyGroupingImport,
   clearIconFiles,
   closeDatabase,
+  collectGroupingData,
   countIconStats,
   countGreenAppsUnder,
   countMissing,
@@ -14,6 +16,7 @@ import {
   deleteGreenAppsUnder,
   deleteGroup,
   deleteMissingApps,
+  getApp,
   getGreenDirs,
   getGroupSortDirection,
   getGroupSortMode,
@@ -25,6 +28,7 @@ import {
   listNotes,
   manualIgnoreApp,
   openDatabase,
+  previewGroupingImport,
   reconcile,
   removeMembers,
   renameGroup,
@@ -38,6 +42,9 @@ import {
   setNote,
   type DiscoveredApp,
 } from "./db";
+import { buildGroupingFile, parseGroupingFile } from "../src/lib/grouping-file";
+import { appNoteKey, shortcutNoteKey } from "../src/lib/note-keys";
+import { appIdForExe } from "../src/lib/scan-rules";
 
 let dir: string;
 
@@ -347,5 +354,110 @@ describe("database", () => {
 
     setNote("app:a", "");
     expect(listNotes()).toEqual({ "shortcut:C:\\Start\\A.lnk": "帮助文档" });
+  });
+
+  it("分组信息：导出、覆盖导入、备注与缺失占位随后恢复", () => {
+    const exeA = "C:\\Apps\\A.exe";
+    const exeB = "C:\\Apps\\B.exe";
+    const idA = appIdForExe(exeA);
+    const idB = appIdForExe(exeB);
+    reconcile(
+      [
+        { ...app(idA, "A"), exePath: exeA },
+        { ...app(idB, "B"), exePath: exeB },
+      ],
+      "2026-12-11T00:00:00.000Z",
+    );
+    const oldGroup = createGroup("旧组");
+    addMembers([idA], oldGroup.id);
+    manualIgnoreApp(idB);
+    setNote(appNoteKey(idA), "常用");
+    setNote(shortcutNoteKey("C:\\Start\\Help.lnk"), "帮助");
+
+    const exported = buildGroupingFile(collectGroupingData());
+    expect(exported.groups.map((group) => group.name)).toEqual(["旧组"]);
+    expect(exported.groups[0]!.apps[0]!.key).toMatch(/\\a\.exe$/u);
+    expect(exported.manualIgnored[0]!.key).toMatch(/\\b\.exe$/u);
+    expect(exported.notes).toHaveLength(2);
+    expect(exported.notes).toEqual(
+      expect.arrayContaining([
+        { kind: "app", source: "start", key: "c:\\apps\\a.exe", note: "常用" },
+        { kind: "shortcut", path: "C:\\Start\\Help.lnk", note: "帮助" },
+      ]),
+    );
+
+    const ghostExe = "C:\\Apps\\Ghost.exe";
+    const ghostId = appIdForExe(ghostExe);
+    const file = parseGroupingFile(
+      JSON.stringify({
+        app: "program-groups",
+        kind: "grouping",
+        version: 1,
+        groups: [
+          {
+            name: "新组",
+            apps: [
+              { source: "start", key: "C:\\Apps\\A.exe", name: "A" },
+              { source: "start", key: ghostExe, name: "Ghost" },
+            ],
+          },
+          { name: "空组", apps: [] },
+        ],
+        manualIgnored: [{ source: "start", key: "C:\\Apps\\B.exe", name: "B" }],
+        notes: [
+          { kind: "app", source: "start", key: "C:\\Apps\\A.exe", note: "截图" },
+          { kind: "app", source: "start", key: ghostExe, note: "待装" },
+          { kind: "shortcut", path: "C:\\Start\\Help.lnk", note: "帮助" },
+        ],
+      }),
+    );
+
+    expect(previewGroupingImport(file)).toEqual({
+      groups: 2,
+      members: 2,
+      manualIgnored: 1,
+      notes: 3,
+      notesIncluded: true,
+      missingApps: 1,
+    });
+    expect(applyGroupingImport(file)).toEqual({
+      groups: 2,
+      members: 2,
+      manualIgnored: 1,
+      notes: 3,
+      notesIncluded: true,
+      missingCreated: 1,
+    });
+    expect(listGroups().map((group) => group.name)).toEqual(["新组", "空组"]);
+    expect(listMemberships()).toHaveLength(2);
+    expect(listManualIgnoredIds().size).toBe(1);
+    expect(listMissingApps().map((item) => item.name)).toEqual(["Ghost"]);
+    expect(listNotes()).toEqual({
+      [appNoteKey(idA)]: "截图",
+      [appNoteKey(ghostId)]: "待装",
+      [shortcutNoteKey("C:\\Start\\Help.lnk")]: "帮助",
+    });
+
+    /* 扫描到同一 exe 时按占位记录的 id 恢复 active，归属与备注保留 */
+    reconcile([{ ...app(ghostId, "Ghost"), exePath: ghostExe }], "2026-12-11T01:00:00.000Z");
+    expect(getApp(ghostId)?.status).toBe("active");
+    expect(collectGroupingData().groups[0]!.apps.map((item) => item.name)).toContain("Ghost");
+    expect(listNotes()[appNoteKey(ghostId)]).toBe("待装");
+
+    /* 旧文件没有 notes 字段：导入不触碰现有备注 */
+    const notesBefore = listNotes();
+    const legacy = parseGroupingFile(
+      JSON.stringify({
+        app: "program-groups",
+        kind: "grouping",
+        version: 1,
+        groups: [],
+        manualIgnored: [],
+      }),
+    );
+    expect(legacy.notes).toBeUndefined();
+    const legacyResult = applyGroupingImport(legacy);
+    expect(legacyResult.notesIncluded).toBe(false);
+    expect(listNotes()).toEqual(notesBefore);
   });
 });

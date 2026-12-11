@@ -7,7 +7,7 @@ const props = defineProps<{
   settings: IconSettings | null;
   busy: boolean;
   greenDirs: GreenDirEntry[];
-  /** 备份互斥：扫描 / 图标更新 / 备份进行中一律禁用导出导入 */
+  /** 数据迁移互斥：扫描 / 图标更新 / 备份 / 分组信息导入导出进行中一律禁用 */
   backupBusy: boolean;
 }>();
 
@@ -17,6 +17,8 @@ const emit = defineEmits<{
   removeGreen: [entry: GreenDirEntry];
   exportBackup: [];
   importBackup: [];
+  exportGrouping: [];
+  importGrouping: [];
 }>();
 
 const fullRebuild = ref(false);
@@ -144,6 +146,39 @@ function startUpdate(): void {
             @click="startUpdate"
           >
             {{ busy ? "更新中…" : fullRebuild ? "重建图标缓存" : "更新图标缓存" }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="w-full pt-5" aria-labelledby="settings-grouping-title">
+    <div class="w-full rounded-xl border border-white/10 bg-[#0f131a] px-6 py-5">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+          <h2 id="settings-grouping-title" class="text-sm font-semibold text-slate-100">
+            分组信息
+          </h2>
+          <p class="mt-1 text-sm text-slate-400">
+            导出分组、组内应用、手动忽略和备注；不含完整应用列表与设置，重新扫描后可恢复。
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-3">
+          <button
+            type="button"
+            class="h-9 min-w-[96px] rounded-lg border border-slate-600/70 bg-white/5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="backupBusy"
+            @click="emit('importGrouping')"
+          >
+            导入分组信息
+          </button>
+          <button
+            type="button"
+            class="h-9 min-w-[96px] rounded-lg border border-slate-600/70 bg-white/5 text-sm text-slate-300 transition hover:border-slate-500 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+            :disabled="backupBusy"
+            @click="emit('exportGrouping')"
+          >
+            导出分组信息
           </button>
         </div>
       </div>

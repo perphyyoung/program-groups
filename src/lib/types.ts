@@ -153,6 +153,28 @@ export interface BackupStats {
   notes: number;
 }
 
+/** 分组信息文件的统计：分组、组内应用、手动忽略与备注 */
+export interface GroupingStats {
+  groups: number;
+  members: number;
+  manualIgnored: number;
+  notes: number;
+}
+
+export interface GroupingImportPreview extends GroupingStats {
+  /** 当前库中匹配不到、导入后会记为缺失的应用数（去重） */
+  missingApps: number;
+  /** 文件是否包含 notes 字段；缺失时导入不动现有备注 */
+  notesIncluded: boolean;
+}
+
+export interface GroupingImportResult extends GroupingStats {
+  /** 本次导入实际新建的缺失应用记录数 */
+  missingCreated: number;
+  /** 文件是否包含 notes 字段；缺失时导入不动现有备注 */
+  notesIncluded: boolean;
+}
+
 export interface ScanProgress {
   phase: "start-menu" | "store" | "green" | "icons" | "done";
   done: number;

@@ -13,7 +13,18 @@ import type {
   ScannedApp,
 } from "../src/lib/types";
 import { DEFAULT_RECENT_WINDOW_DAYS, isRecentWindowDays } from "../src/lib/recent-changes";
-import type { BackupStats } from "../src/lib/types";
+import type { BackupStats, GroupingImportPreview, GroupingImportResult } from "../src/lib/types";
+import {
+  groupingAppId,
+  groupingFileStats,
+  groupingKeyForApp,
+  groupingMatchKey,
+  type GroupingAppRef,
+  type GroupingExportSource,
+  type GroupingFile,
+  type GroupingNote,
+} from "../src/lib/grouping-file";
+import { appNoteKey, shortcutNoteKey } from "../src/lib/note-keys";
 
 export type DiscoveredApp = ScannedApp;
 
@@ -392,6 +403,193 @@ export function listMemberships(): MembershipRow[] {
     .prepare("SELECT app_id, group_id FROM app_groups")
     .all() as unknown as MembershipDbRow[];
   return rows.map((row) => ({ appId: row.app_id, groupId: row.group_id }));
+}
+
+/** 导出用的数据库快照：分组（含空组）、手动忽略与全部备注，应用含 missing 状态 */
+export function collectGroupingData(): GroupingExportSource {
+  const database = requireDb();
+  const appsById = new Map(
+    (database.prepare("SELECT * FROM apps").all() as unknown as AppDbRow[]).map((row) => [
+      row.id,
+      toApp(row),
+    ]),
+  );
+  const members = database
+    .prepare(
+      "SELECT ag.group_id, a.* FROM app_groups ag JOIN apps a ON a.id = ag.app_id ORDER BY ag.created_at, a.rowid",
+    )
+    .all() as unknown as (AppDbRow & { group_id: string })[];
+  const membersByGroup = new Map<string, AppRecord[]>();
+  for (const row of members) {
+    const app = appsById.get(row.id) ?? toApp(row);
+    const list = membersByGroup.get(row.group_id) ?? [];
+    list.push(app);
+    membersByGroup.set(row.group_id, list);
+  }
+  const manualIgnored = (
+    database
+      .prepare("SELECT a.* FROM manual_ignores m JOIN apps a ON a.id = m.app_id ORDER BY a.rowid")
+      .all() as unknown as AppDbRow[]
+  ).map(toApp);
+  const notes: GroupingNote[] = [];
+  for (const [key, note] of Object.entries(listNotes())) {
+    if (!note.trim()) continue;
+    if (key.startsWith("app:")) {
+      /* 查不到应用行的孤儿备注无法映射成跨库身份，跳过 */
+      const app = appsById.get(key.slice("app:".length));
+      if (!app) continue;
+      notes.push({
+        kind: "app",
+        source: app.source,
+        key: groupingKeyForApp(app.source, app.exePath, app.launchPath),
+        note,
+      });
+    } else if (key.startsWith("shortcut:")) {
+      notes.push({ kind: "shortcut", path: key.slice("shortcut:".length), note });
+    }
+  }
+  return {
+    groups: listGroups().map((group) => ({
+      name: group.name,
+      apps: membersByGroup.get(group.id) ?? [],
+    })),
+    manualIgnored,
+    notes,
+  };
+}
+
+/** 当前库的匹配索引：exe 路径 / AUMID → app id，含 missing 状态 */
+function groupingAppIndex(): Map<string, string> {
+  const rows = requireDb()
+    .prepare("SELECT id, source, exe_path, launch_path FROM apps")
+    .all() as unknown as {
+    id: string;
+    source: AppSource;
+    exe_path: string;
+    launch_path: string;
+  }[];
+  const index = new Map<string, string>();
+  for (const row of rows) {
+    const key = groupingKeyForApp(row.source, row.exe_path, row.launch_path);
+    index.set(groupingMatchKey(row.source, key), row.id);
+  }
+  return index;
+}
+
+function groupingRefKey(ref: GroupingAppRef): string {
+  return groupingMatchKey(ref.source, ref.key);
+}
+
+/** 导入前预览：统计当前库匹配不到、将被记为缺失的应用数 */
+export function previewGroupingImport(file: GroupingFile): GroupingImportPreview {
+  const index = groupingAppIndex();
+  const missingKeys = new Set<string>();
+  for (const group of file.groups) {
+    for (const ref of group.apps) {
+      const key = groupingRefKey(ref);
+      if (!index.has(key)) missingKeys.add(key);
+    }
+  }
+  for (const ref of file.manualIgnored) {
+    const key = groupingRefKey(ref);
+    if (!index.has(key)) missingKeys.add(key);
+  }
+  return {
+    ...groupingFileStats(file),
+    missingApps: missingKeys.size,
+    notesIncluded: file.notes !== undefined,
+  };
+}
+
+/**
+ * 覆盖导入分组信息：清空分组与手动忽略后重建；匹配不到的应用插入 missing 占位，
+ * 之后扫描到同一 exe / AUMID 时由 reconcile 按相同 id 恢复为 active。
+ */
+export function applyGroupingImport(file: GroupingFile): GroupingImportResult {
+  const database = requireDb();
+  const index = groupingAppIndex();
+  const now = new Date().toISOString();
+  const insertMissing = database.prepare(`
+    INSERT OR IGNORE INTO apps (
+      id, name, launch_path, launch_kind, exe_path, icon_file, source,
+      status, entry_type, first_seen_at, last_seen_at, status_changed_at
+    ) VALUES (?, ?, ?, ?, ?, NULL, ?, 'missing', 'app', ?, ?, NULL)
+  `);
+  const insertGroup = database.prepare(
+    "INSERT INTO groups (id, name, sort, created_at) VALUES (?, ?, ?, ?)",
+  );
+  const insertMember = database.prepare(
+    "INSERT OR IGNORE INTO app_groups (app_id, group_id, created_at) VALUES (?, ?, ?)",
+  );
+  const insertIgnore = database.prepare(
+    "INSERT OR IGNORE INTO manual_ignores (app_id, created_at) VALUES (?, ?)",
+  );
+  const insertNote = database.prepare("INSERT INTO notes (key, note, updated_at) VALUES (?, ?, ?)");
+  let missingCreated = 0;
+
+  const ensureAppId = (ref: GroupingAppRef): string => {
+    const key = groupingRefKey(ref);
+    const existing = index.get(key);
+    if (existing) return existing;
+    const id = groupingAppId(ref);
+    const launchKind = ref.source === "store" ? "aumid" : "exe";
+    const exePath = ref.source === "store" ? "" : ref.key;
+    const result = insertMissing.run(
+      id,
+      ref.name,
+      ref.key,
+      launchKind,
+      exePath,
+      ref.source,
+      now,
+      now,
+    );
+    if (Number(result.changes) > 0) missingCreated += 1;
+    index.set(key, id);
+    return id;
+  };
+
+  database.exec("BEGIN");
+  try {
+    database.exec("DELETE FROM app_groups");
+    database.exec("DELETE FROM groups");
+    database.exec("DELETE FROM manual_ignores");
+    let members = 0;
+    file.groups.forEach((group, groupIndex) => {
+      const groupId = randomUUID();
+      insertGroup.run(groupId, group.name, groupIndex + 1, now);
+      for (const ref of group.apps) {
+        members += Number(insertMember.run(ensureAppId(ref), groupId, now).changes);
+      }
+    });
+    let manualIgnored = 0;
+    for (const ref of file.manualIgnored) {
+      manualIgnored += Number(insertIgnore.run(ensureAppId(ref), now).changes);
+    }
+    /* notes 缺失表示旧文件不管理备注，保持现有备注不变 */
+    let notes = 0;
+    const notesIncluded = file.notes !== undefined;
+    if (file.notes) {
+      database.exec("DELETE FROM notes");
+      for (const note of file.notes) {
+        const key =
+          note.kind === "app" ? appNoteKey(groupingAppId(note)) : shortcutNoteKey(note.path);
+        notes += Number(insertNote.run(key, note.note, now).changes);
+      }
+    }
+    database.exec("COMMIT");
+    return {
+      groups: file.groups.length,
+      members,
+      manualIgnored,
+      notes,
+      notesIncluded,
+      missingCreated,
+    };
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 export function countMissing(): number {

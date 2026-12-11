@@ -11,7 +11,7 @@ import {
   type SaveDialogOptions,
   type WebContents,
 } from "electron";
-import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { join, extname, parse, resolve } from "node:path";
@@ -19,9 +19,11 @@ import { pathToFileURL } from "node:url";
 import { iconMissFileForId } from "../src/lib/icon-files";
 import {
   addMembers,
+  applyGroupingImport,
   backupStats,
   clearIconFiles,
   closeDatabase,
+  collectGroupingData,
   countGreenAppsUnder,
   countIconStats,
   countMissing,
@@ -44,6 +46,7 @@ import {
   manualIgnoreApp,
   markAppMissing,
   openDatabase,
+  previewGroupingImport,
   reconcile,
   removeMembers,
   renameGroup,
@@ -67,7 +70,13 @@ import {
   removeTempDir,
   writeZip,
 } from "./backup";
-import type { BackupStats } from "../src/lib/types";
+import {
+  GROUPING_MAX_BYTES,
+  buildGroupingFile,
+  groupingFileStats,
+  parseGroupingFile,
+} from "../src/lib/grouping-file";
+import type { BackupStats, GroupingImportPreview, GroupingStats } from "../src/lib/types";
 import { log, logPath } from "./logger";
 import {
   extractIcons,
@@ -767,6 +776,88 @@ ipcMain.handle("backup:applyImport", (_event, filePath: unknown) =>
     } finally {
       removeTempDir(tempDir);
     }
+  }),
+);
+
+ipcMain.handle("grouping:export", (event) =>
+  handleIpcAsync(
+    "grouping:export",
+    async (): Promise<{ path: string | null; stats: GroupingStats }> => {
+      assertBackupIdle();
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const file = buildGroupingFile(collectGroupingData());
+      const stats = groupingFileStats(file);
+      const dir = backupTargetDir();
+      let jsonPath: string | null = null;
+      if (dir) {
+        mkdirSync(dir, { recursive: true });
+        jsonPath = join(dir, "pg-groups-e2e.json");
+      } else {
+        const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/gu, "");
+        jsonPath = await showSaveDialog(win, {
+          title: "导出分组信息",
+          defaultPath: `pg-groups-${stamp}.json`,
+          filters: [{ name: "分组信息", extensions: ["json"] }],
+        });
+        if (!jsonPath) return { path: null, stats };
+      }
+      writeFileSync(jsonPath, JSON.stringify(file, null, 2), "utf8");
+      log.info(
+        `[grouping] export=${jsonPath} groups=${stats.groups} ` +
+          `members=${stats.members} manual=${stats.manualIgnored} notes=${stats.notes}`,
+      );
+      return { path: jsonPath, stats };
+    },
+  ),
+);
+
+ipcMain.handle("grouping:pickImport", (event) =>
+  handleIpcAsync(
+    "grouping:pickImport",
+    async (): Promise<{ filePath: string; stats: GroupingImportPreview } | null> => {
+      assertBackupIdle();
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const dir = backupTargetDir();
+      let picked: string | null = null;
+      if (dir) {
+        picked = join(dir, "pg-groups-e2e.json");
+        if (!existsSync(picked)) throw new Error("分组信息文件不存在");
+      } else {
+        picked = await showOpenFileDialog(win, {
+          title: "导入分组信息",
+          filters: [{ name: "分组信息", extensions: ["json"] }],
+          properties: ["openFile"],
+        });
+        if (!picked) return null;
+      }
+      const filePath = resolve(picked);
+      if (statSync(filePath).size > GROUPING_MAX_BYTES) throw new Error("分组信息文件过大");
+      const file = parseGroupingFile(readFileSync(filePath, "utf8"));
+      const stats = previewGroupingImport(file);
+      log.debug(
+        `[grouping] pick=${filePath} groups=${stats.groups} members=${stats.members} ` +
+          `manual=${stats.manualIgnored} missing=${stats.missingApps}`,
+      );
+      return { filePath, stats };
+    },
+  ),
+);
+
+ipcMain.handle("grouping:applyImport", (_event, filePath: unknown) =>
+  handleIpc("grouping:applyImport", () => {
+    assertBackupIdle();
+    if (typeof filePath !== "string" || filePath.length === 0) {
+      throw new Error("分组信息路径无效");
+    }
+    const jsonPath = resolve(filePath);
+    if (statSync(jsonPath).size > GROUPING_MAX_BYTES) throw new Error("分组信息文件过大");
+    const file = parseGroupingFile(readFileSync(jsonPath, "utf8"));
+    const result = applyGroupingImport(file);
+    log.info(
+      `[grouping] import=${jsonPath} groups=${result.groups} members=${result.members} ` +
+        `manual=${result.manualIgnored} missing=${result.missingCreated}`,
+    );
+    return result;
   }),
 );
 

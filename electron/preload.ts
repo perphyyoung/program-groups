@@ -3,6 +3,9 @@ import type {
   BackupStats,
   GreenDirEntry,
   GreenRemoveResult,
+  GroupingImportPreview,
+  GroupingImportResult,
+  GroupingStats,
   GroupsData,
   GroupSortDirection,
   GroupSortMode,
@@ -29,6 +32,12 @@ contextBridge.exposeInMainWorld("api", {
     ipcRenderer.invoke("backup:pickImport"),
   backupApplyImport: (filePath: string): Promise<{ apps: number; groups: number }> =>
     ipcRenderer.invoke("backup:applyImport", filePath),
+  groupingExport: (): Promise<{ path: string | null; stats: GroupingStats }> =>
+    ipcRenderer.invoke("grouping:export"),
+  groupingPickImport: (): Promise<{ filePath: string; stats: GroupingImportPreview } | null> =>
+    ipcRenderer.invoke("grouping:pickImport"),
+  groupingApplyImport: (filePath: string): Promise<GroupingImportResult> =>
+    ipcRenderer.invoke("grouping:applyImport", filePath),
   iconSettings: (): Promise<IconSettings> => ipcRenderer.invoke("icons:settings"),
   updateIcons: (options: IconUpdateOptions): Promise<IconUpdateResult> =>
     ipcRenderer.invoke("icons:update", options),

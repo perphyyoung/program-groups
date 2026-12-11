@@ -42,6 +42,7 @@ import type {
   BackupStats,
   GroupEntry,
   GreenDirEntry,
+  GroupingImportPreview,
   GroupSortDirection,
   GroupSortMode,
   IconSettings,
@@ -58,7 +59,8 @@ type ConfirmState =
   | { kind: "green"; entry: GreenDirEntry }
   | { kind: "group"; group: GroupEntry }
   | { kind: "missing"; ids: string[]; name?: string }
-  | { kind: "backup-import"; filePath: string; stats: BackupStats };
+  | { kind: "backup-import"; filePath: string; stats: BackupStats }
+  | { kind: "grouping-import"; filePath: string; stats: GroupingImportPreview };
 
 const apps = ref<AppEntry[]>([]);
 const groups = ref<GroupEntry[]>([]);
@@ -106,6 +108,7 @@ const confirmTitle = computed(() => {
     return `删除 ${state.ids.length} 个缺失应用？`;
   }
   if (state.kind === "backup-import") return "导入备份？";
+  if (state.kind === "grouping-import") return "导入分组信息？";
   return `删除分组「${state.group.name}」？`;
 });
 const confirmDescription = computed(() => {
@@ -124,6 +127,20 @@ const confirmDescription = computed(() => {
       `导入将覆盖当前全部应用、分组、备注与设置；图标缓存不受影响，可在设置页重建。`
     );
   }
+  if (state.kind === "grouping-import") {
+    const stats = state.stats;
+    const summary = stats.notesIncluded
+      ? `文件包含 ${stats.groups} 个分组、${stats.members} 个组内应用、${stats.manualIgnored} 个手动忽略应用、${stats.notes} 条备注。`
+      : `文件包含 ${stats.groups} 个分组、${stats.members} 个组内应用、${stats.manualIgnored} 个手动忽略应用。文件不包含备注，当前备注保持不变。`;
+    const missing =
+      stats.missingApps > 0
+        ? `其中 ${stats.missingApps} 个应用当前未安装，导入后会进入「缺失应用」栏，装好后自动回到原分组。`
+        : "全部应用当前均可匹配。";
+    const overwrite = stats.notesIncluded
+      ? "导入会覆盖当前的分组、手动忽略和备注；完整应用列表与图标不受影响。"
+      : "导入会覆盖当前的分组和手动忽略；备注、完整应用列表与图标不受影响。";
+    return `${summary}${missing}${overwrite}`;
+  }
   const count = state.group.count;
   if (count > 0) {
     return `组内 ${count} 个应用会失去这个分组；只属于它的应用会回到未分组。应用不会被卸载，其他分组不受影响。`;
@@ -133,13 +150,15 @@ const confirmDescription = computed(() => {
 const confirmLabel = computed(() => {
   const kind = confirmState.value?.kind;
   if (kind === "backup-import") return "导入备份";
+  if (kind === "grouping-import") return "导入分组信息";
   if (kind === "group") return "删除分组";
   if (kind === "missing") return "删除";
   return "移除目录";
 });
-const confirmBusyLabel = computed(() =>
-  confirmState.value?.kind === "backup-import" ? "导入中…" : "删除中…",
-);
+const confirmBusyLabel = computed(() => {
+  const kind = confirmState.value?.kind;
+  return kind === "backup-import" || kind === "grouping-import" ? "导入中…" : "删除中…";
+});
 const targetGroupId = ref("");
 const toast = ref<{ message: string; kind: "info" | "error" } | null>(null);
 const dialog = ref<DialogState | null>(null);
@@ -876,6 +895,13 @@ async function confirmAction(): Promise<void> {
       showToast(`备份已导入：应用 ${counts.apps} · 分组 ${counts.groups}`, "info");
       /* 换机场景磁盘与备份不一致，导入后立即扫描对账缺失 */
       void scan();
+    } else if (current.kind === "grouping-import") {
+      const result = await window.api.groupingApplyImport(current.filePath);
+      await load();
+      const parts = [`已导入 ${result.groups} 个分组`, `${result.members} 个应用`];
+      if (result.notesIncluded) parts.push(`${result.notes} 条备注`);
+      const missing = result.missingCreated > 0 ? `；${result.missingCreated} 个应用记为缺失` : "";
+      showToast(`${parts.join("、")}${missing}`, "info");
     } else {
       await window.api.deleteGroup(current.group.id);
       if (scope.value.kind === "group" && scope.value.groupId === current.group.id) {
@@ -932,6 +958,39 @@ async function importBackup(): Promise<void> {
     void window.api.log("debug", "[backup] confirmState 已设置，确认弹窗应已打开");
   } catch (error) {
     showToast(`导入备份失败：${errorMessage(error)}`, "error");
+  } finally {
+    backupWorking.value = false;
+  }
+}
+
+async function exportGrouping(): Promise<void> {
+  if (backupWorking.value) return;
+  backupWorking.value = true;
+  try {
+    const result = await window.api.groupingExport();
+    if (result.path) showToast("分组信息已导出", "info");
+  } catch (error) {
+    showToast(`导出分组信息失败：${errorMessage(error)}`, "error");
+  } finally {
+    backupWorking.value = false;
+  }
+}
+
+/** 选好分组信息文件后走确认弹窗，确认动作在 confirmAction 的 grouping-import 分支 */
+async function importGrouping(): Promise<void> {
+  if (backupWorking.value) return;
+  backupWorking.value = true;
+  try {
+    const picked = await window.api.groupingPickImport();
+    if (!picked) return;
+    confirmError.value = null;
+    confirmState.value = {
+      kind: "grouping-import",
+      filePath: picked.filePath,
+      stats: picked.stats,
+    };
+  } catch (error) {
+    showToast(`导入分组信息失败：${errorMessage(error)}`, "error");
   } finally {
     backupWorking.value = false;
   }
@@ -1314,6 +1373,8 @@ onBeforeUnmount(() => {
             @remove-green="requestRemoveGreen"
             @export-backup="exportBackup"
             @import-backup="importBackup"
+            @export-grouping="exportGrouping"
+            @import-grouping="importGrouping"
           />
 
           <div v-else-if="scope.kind === 'ignored'" class="h-full">
