@@ -519,7 +519,7 @@ export function previewGroupingImport(file: GroupingFile): GroupingImportPreview
 }
 
 /**
- * 覆盖导入分组信息：清空分组与手动忽略后重建；匹配不到的应用插入 missing 占位，
+ * 导入分组信息：清空分组与手动忽略后重建；匹配不到的应用插入 missing 占位，
  * 之后扫描到同一 exe / AUMID 时由 reconcile 按相同 id 恢复为 active。
  */
 export function applyGroupingImport(file: GroupingFile): GroupingImportResult {

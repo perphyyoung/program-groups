@@ -332,7 +332,7 @@ describe("database", () => {
     expect(listNotes()).toEqual({ "shortcut:C:\\Start\\A.lnk": "帮助文档" });
   });
 
-  it("分组信息：导出、覆盖导入、备注与缺失占位随后恢复", () => {
+  it("分组信息：导出、导入、备注与缺失占位随后恢复", () => {
     const exeA = "C:\\Apps\\A.exe";
     const exeB = "C:\\Apps\\B.exe";
     const idA = appIdForExe(exeA);
