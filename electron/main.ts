@@ -119,6 +119,8 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const devUrl = process.env["ELECTRON_RENDERER_URL"];
+/* 子进程不应继承 dev 注入变量：Electron 应用会据此误判为 dev 运行时（Mklink Manager 会因此把数据目录建到 app.asar 下报 ENOTDIR） */
+delete process.env["ELECTRON_RENDERER_URL"];
 const e2eDataDir = process.env["E2E"] === "1" ? process.env["PG_DATA_DIR"] : undefined;
 
 if (e2eDataDir) {
