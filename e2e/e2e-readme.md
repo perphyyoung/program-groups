@@ -177,7 +177,7 @@
 - 共用函数在 `e2e-helper.ts`（`e2eEnv` / `makeWorkdir` / `createFakeExe` / `createShortcut` / `createFakeShortcuts` / `clearActiveApps` / `launchApp` / `refreshLibrary`），日志在 `e2e-logger.ts`
 - e2e 固定注入 `PG_STORE_JSON=[]`，不扫描本机真实 Store，避免环境差异；注入格式含 `Name` / `AppID` / `SignatureKind`，Store 签名进应用，其他进已忽略
 - 绿色软件目录用 `PG_GREEN_DIRS`（分号分隔）在启动时写入 `meta.green_dirs`，运行期统一读数据库，不读取本机真实路径
-- 应用行定位器用 `getByRole("row", { name: "应用名" })`（行为可交互表格行，无 button 角色）；动作按钮（启动 / 删除 / 表头排序等）仍是 button；缺失应用栏为自有结构，不受此约定影响
+- 应用行定位器用 `getByRole("row", { name: "应用名" })`（行为可交互表格行，无 button 角色）；动作按钮（启动 / 删除 / 表头排序等）仍是 button；缺失应用栏与近期变化缺失行同为 `MissingAppRow`，整行 `aria-label` 为应用名，同样适用
 - 用例覆盖范围变化后，同步更新本文件对应章节
 - 失败排查先读 `test-results/<用例>/error-context.md` 页面快照与 `pg.log` 打点
 - 需要交互式定位时：后台跑 `pnpm e2e <文件> --debug=cli`，按输出里的会话名 `playwright-cli attach <session>` 接管页面，边操作边把生成的定位器抄回用例；排查完停掉后台进程

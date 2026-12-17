@@ -145,7 +145,7 @@ test("导入：覆盖分组、手动忽略与备注，未安装应用记为缺�
     ).toBeVisible();
 
     await page.getByRole("button", { name: "缺失应用", exact: true }).click();
-    /* 缺失行整行可访问名含复选框与删除按钮，不能按行名精确匹配；用名称单元格断言 */
+    /* 缺失行整行 aria-label 为应用名，与缺失应用栏共用 MissingAppRow；用名称单元格断言 */
     await expect(page.getByText("未安装应用", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "已忽略", exact: true }).click();

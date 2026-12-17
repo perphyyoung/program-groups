@@ -1,17 +1,33 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { formatChangeDate } from "../lib/recent-changes";
 import type { AppEntry } from "../lib/types";
 import RowLayout from "./RowLayout.vue";
 import SourceBadge from "./SourceBadge.vue";
 
-const props = defineProps<{
-  app: AppEntry;
-  selected: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    app: AppEntry;
+    /** 缺失应用栏传 true：行首渲染复选框用于批量删除 */
+    selectable?: boolean;
+    selected?: boolean;
+  }>(),
+  { selectable: false, selected: false },
+);
 
 const emit = defineEmits<{
   toggle: [];
   remove: [];
 }>();
+
+const pathText = computed(() => props.app.exePath || props.app.launchPath);
+const changedAt = computed(() => props.app.statusChangedAt ?? "");
+const dateLabel = computed(() => formatChangeDate(changedAt.value));
+const title = computed(() =>
+  changedAt.value
+    ? `${props.app.name}\n${pathText.value}\n变化日期：${changedAt.value}`
+    : `${props.app.name}\n${pathText.value}`,
+);
 
 function firstChar(name: string): string {
   return name.trim().charAt(0).toUpperCase() || "?";
@@ -19,8 +35,8 @@ function firstChar(name: string): string {
 </script>
 
 <template>
-  <RowLayout variant="flat" :selected="selected">
-    <template #lead>
+  <RowLayout variant="card" :selected="selected" :title="title" :aria-label="app.name">
+    <template v-if="selectable" #lead>
       <input
         type="checkbox"
         class="size-4 accent-indigo-500"
@@ -43,14 +59,24 @@ function firstChar(name: string): string {
 
     <template #name>
       <span class="flex min-w-0 items-center gap-1.5">
-        <span class="truncate" :title="app.exePath || app.launchPath">{{ app.name }}</span>
+        <span class="truncate" :title="pathText">{{ app.name }}</span>
         <SourceBadge :source="app.source" />
       </span>
     </template>
 
     <template #context>
-      <span class="block truncate text-xs text-slate-500" :title="app.exePath || app.launchPath">
-        {{ app.exePath || app.launchPath }}
+      <span class="block truncate text-xs text-slate-500" :title="pathText">
+        {{ pathText }}
+      </span>
+    </template>
+
+    <template #date>
+      <span
+        v-if="dateLabel"
+        class="block truncate text-xs tabular-nums text-slate-500"
+        :title="changedAt"
+      >
+        {{ dateLabel }}
       </span>
     </template>
 

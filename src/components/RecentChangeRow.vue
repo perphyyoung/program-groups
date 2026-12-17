@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { RowContextRequest } from "../lib/row-menu";
-import { formatChangeDate, type ChangeKind } from "../lib/recent-changes";
+import { formatChangeDate } from "../lib/recent-changes";
 import type { AppEntry } from "../lib/types";
 import RowLayout from "./RowLayout.vue";
 import SourceBadge from "./SourceBadge.vue";
 
 const props = defineProps<{
   app: AppEntry;
-  kind: ChangeKind;
 }>();
 
 const emit = defineEmits<{
   run: [];
-  remove: [];
   contextmenu: [request: RowContextRequest];
 }>();
 
@@ -21,10 +19,7 @@ function firstChar(name: string): string {
   return name.trim().charAt(0).toUpperCase() || "?";
 }
 
-const changedAt = computed(() =>
-  props.kind === "added" ? props.app.firstSeenAt : (props.app.statusChangedAt ?? ""),
-);
-
+const changedAt = computed(() => props.app.statusChangedAt ?? "");
 const dateLabel = computed(() => formatChangeDate(changedAt.value));
 const pathText = computed(() => props.app.exePath || props.app.launchPath);
 </script>
@@ -34,7 +29,7 @@ const pathText = computed(() => props.app.exePath || props.app.launchPath);
     variant="card"
     :title="`${app.name}\n${pathText}\n变化日期：${changedAt}`"
     :aria-label="app.name"
-    @contextmenu="kind !== 'missing' && emit('contextmenu', $event)"
+    @contextmenu="emit('contextmenu', $event)"
   >
     <template #icon>
       <img
@@ -68,16 +63,6 @@ const pathText = computed(() => props.app.exePath || props.app.launchPath);
 
     <template #actions>
       <button
-        v-if="kind === 'missing'"
-        type="button"
-        class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-400 transition hover:border-rose-400/50 hover:bg-rose-500/10 hover:text-rose-200"
-        :aria-label="`删除「${app.name}」`"
-        @click.stop="emit('remove')"
-      >
-        删除
-      </button>
-      <button
-        v-else
         type="button"
         class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-300 transition hover:border-white/20 hover:bg-white/10"
         :aria-label="`启动「${app.name}」`"

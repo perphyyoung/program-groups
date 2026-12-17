@@ -1530,16 +1530,34 @@ onBeforeUnmount(() => {
               </label>
             </div>
 
-            <div v-if="filteredMissing.length > 0" class="mt-2 flex flex-col gap-1.5">
-              <MissingAppRow
-                v-for="app in filteredMissing"
-                :key="app.id"
-                :app="app"
-                :selected="missingSelected.has(app.id)"
-                @toggle="toggleMissing(app)"
-                @remove="requestDeleteMissingApps([app.id], app.name)"
-              />
-            </div>
+            <table
+              v-if="filteredMissing.length > 0"
+              class="mt-2 w-full border-separate border-spacing-y-1.5 text-sm"
+            >
+              <caption class="sr-only">
+                缺失应用
+              </caption>
+              <colgroup>
+                <col class="w-7" />
+                <col class="w-11" />
+                <col class="w-60" />
+                <col />
+                <col class="w-27" />
+                <col />
+                <col />
+              </colgroup>
+              <tbody>
+                <MissingAppRow
+                  v-for="app in filteredMissing"
+                  :key="app.id"
+                  :app="app"
+                  selectable
+                  :selected="missingSelected.has(app.id)"
+                  @toggle="toggleMissing(app)"
+                  @remove="requestDeleteMissingApps([app.id], app.name)"
+                />
+              </tbody>
+            </table>
             <div v-else class="mt-16 text-center text-sm text-slate-500">{{ emptyText }}</div>
           </div>
 
@@ -1615,7 +1633,6 @@ onBeforeUnmount(() => {
                       v-for="app in recentFiltered.restored"
                       :key="app.id"
                       :app="app"
-                      kind="restored"
                       @run="launch(app)"
                       @contextmenu="openRowMenu($event, appMenuSpec(app))"
                     />
@@ -1640,11 +1657,10 @@ onBeforeUnmount(() => {
                     <col />
                   </colgroup>
                   <tbody>
-                    <RecentChangeRow
+                    <MissingAppRow
                       v-for="app in recentFiltered.missing"
                       :key="app.id"
                       :app="app"
-                      kind="missing"
                       @remove="requestDeleteMissingApps([app.id], app.name)"
                     />
                   </tbody>
