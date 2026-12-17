@@ -1425,18 +1425,18 @@ onBeforeUnmount(() => {
                 @toggle="manualOpen = !manualOpen"
               >
                 <div class="flex flex-col">
-                  <table class="w-full border-separate border-spacing-0 text-sm">
+                  <table class="w-full table-fixed border-separate border-spacing-0 text-sm">
                     <caption class="sr-only">
                       手动忽略
                     </caption>
                     <colgroup>
-                      <col class="w-7" />
-                      <col class="w-11" />
-                      <col class="w-60" />
-                      <col />
-                      <col class="w-27" />
-                      <col />
-                      <col />
+                      <col class="w-[4%]" />
+                      <col class="w-[5%]" />
+                      <col class="w-[30%]" />
+                      <col class="w-[18%]" />
+                      <col class="w-[10%]" />
+                      <col class="w-[17%]" />
+                      <col class="w-[16%]" />
                     </colgroup>
                     <tbody>
                       <IgnoredRow
@@ -1473,20 +1473,20 @@ onBeforeUnmount(() => {
                 >
                   这些快捷方式指向已收录的应用，可直接删除
                 </p>
-                <table class="w-full border-separate border-spacing-0 text-sm">
+                <table class="w-full table-fixed border-separate border-spacing-0 text-sm">
                   <caption class="sr-only">
                     {{
                       group.label
                     }}
                   </caption>
                   <colgroup>
-                    <col class="w-7" />
-                    <col class="w-11" />
-                    <col class="w-60" />
-                    <col />
-                    <col class="w-27" />
-                    <col />
-                    <col />
+                    <col class="w-[4%]" />
+                    <col class="w-[5%]" />
+                    <col class="w-[30%]" />
+                    <col class="w-[18%]" />
+                    <col class="w-[10%]" />
+                    <col class="w-[17%]" />
+                    <col class="w-[16%]" />
                   </colgroup>
                   <tbody>
                     <IgnoredRow
@@ -1531,19 +1531,19 @@ onBeforeUnmount(() => {
 
             <table
               v-if="filteredMissing.length > 0"
-              class="mt-2 w-full border-separate border-spacing-y-1.5 text-sm"
+              class="mt-2 w-full table-fixed border-separate border-spacing-y-1.5 text-sm"
             >
               <caption class="sr-only">
                 缺失应用
               </caption>
               <colgroup>
-                <col class="w-7" />
-                <col class="w-11" />
-                <col class="w-60" />
-                <col />
-                <col class="w-27" />
-                <col />
-                <col />
+                <col class="w-[4%]" />
+                <col class="w-[5%]" />
+                <col class="w-[30%]" />
+                <col class="w-[18%]" />
+                <col class="w-[10%]" />
+                <col class="w-[17%]" />
+                <col class="w-[16%]" />
               </colgroup>
               <tbody>
                 <MissingAppRow
@@ -1566,18 +1566,18 @@ onBeforeUnmount(() => {
                 <div class="px-3 pb-1.5 text-xs text-slate-500">
                   新增 {{ recentFiltered.added.length }}
                 </div>
-                <table class="w-full border-separate border-spacing-y-1.5 text-sm">
+                <table class="w-full table-fixed border-separate border-spacing-y-1.5 text-sm">
                   <caption class="sr-only">
                     近期变化 · 新增
                   </caption>
                   <colgroup>
-                    <col class="w-7" />
-                    <col class="w-11" />
-                    <col class="w-60" />
-                    <col />
-                    <col class="w-27" />
-                    <col />
-                    <col />
+                    <col class="w-[4%]" />
+                    <col class="w-[5%]" />
+                    <col class="w-[30%]" />
+                    <col class="w-[18%]" />
+                    <col class="w-[10%]" />
+                    <col class="w-[17%]" />
+                    <col class="w-[16%]" />
                   </colgroup>
                   <tbody>
                     <AppRow
@@ -1614,18 +1614,18 @@ onBeforeUnmount(() => {
                 <div class="px-3 pb-1.5 text-xs text-slate-500">
                   恢复 {{ recentFiltered.restored.length }}
                 </div>
-                <table class="w-full border-separate border-spacing-y-1.5 text-sm">
+                <table class="w-full table-fixed border-separate border-spacing-y-1.5 text-sm">
                   <caption class="sr-only">
                     近期变化 · 恢复
                   </caption>
                   <colgroup>
-                    <col class="w-7" />
-                    <col class="w-11" />
-                    <col class="w-60" />
-                    <col />
-                    <col class="w-27" />
-                    <col />
-                    <col />
+                    <col class="w-[4%]" />
+                    <col class="w-[5%]" />
+                    <col class="w-[30%]" />
+                    <col class="w-[18%]" />
+                    <col class="w-[10%]" />
+                    <col class="w-[17%]" />
+                    <col class="w-[16%]" />
                   </colgroup>
                   <tbody>
                     <AppRow
@@ -1663,18 +1663,18 @@ onBeforeUnmount(() => {
                 <div class="px-3 pb-1.5 text-xs text-slate-500">
                   缺失 {{ recentFiltered.missing.length }}
                 </div>
-                <table class="w-full border-separate border-spacing-y-1.5 text-sm">
+                <table class="w-full table-fixed border-separate border-spacing-y-1.5 text-sm">
                   <caption class="sr-only">
                     近期变化 · 缺失
                   </caption>
                   <colgroup>
-                    <col class="w-7" />
-                    <col class="w-11" />
-                    <col class="w-60" />
-                    <col />
-                    <col class="w-27" />
-                    <col />
-                    <col />
+                    <col class="w-[4%]" />
+                    <col class="w-[5%]" />
+                    <col class="w-[30%]" />
+                    <col class="w-[18%]" />
+                    <col class="w-[10%]" />
+                    <col class="w-[17%]" />
+                    <col class="w-[16%]" />
                   </colgroup>
                   <tbody>
                     <MissingAppRow
@@ -1698,7 +1698,7 @@ onBeforeUnmount(() => {
               v-if="filteredApps.length > 0"
               id="app-table"
               data-testid="app-list"
-              class="mt-5 w-full border-separate border-spacing-y-1.5 text-sm"
+              class="mt-5 w-full table-fixed border-separate border-spacing-y-1.5 text-sm"
               @command="onSortCommand"
               @click.self="clearSelection"
             >
@@ -1708,13 +1708,13 @@ onBeforeUnmount(() => {
                 }}
               </caption>
               <colgroup>
-                <col class="w-7" />
-                <col class="w-11" />
-                <col class="w-60" />
-                <col />
-                <col class="w-27" />
-                <col />
-                <col />
+                <col class="w-[4%]" />
+                <col class="w-[5%]" />
+                <col class="w-[30%]" />
+                <col class="w-[18%]" />
+                <col class="w-[10%]" />
+                <col class="w-[17%]" />
+                <col class="w-[16%]" />
               </colgroup>
               <RowHeader :sort="appSort" @sort-change="onSortChange" />
               <tbody>
@@ -1753,18 +1753,18 @@ onBeforeUnmount(() => {
               class="mt-5 overflow-hidden rounded-xl border border-white/10"
             >
               <div class="px-3 py-2 text-xs text-slate-500">已忽略项</div>
-              <table class="w-full border-separate border-spacing-0 text-sm">
+              <table class="w-full table-fixed border-separate border-spacing-0 text-sm">
                 <caption class="sr-only">
                   已忽略项列表
                 </caption>
                 <colgroup>
-                  <col class="w-7" />
-                  <col class="w-11" />
-                  <col class="w-60" />
-                  <col />
-                  <col class="w-27" />
-                  <col />
-                  <col />
+                  <col class="w-[4%]" />
+                  <col class="w-[5%]" />
+                  <col class="w-[30%]" />
+                  <col class="w-[18%]" />
+                  <col class="w-[10%]" />
+                  <col class="w-[17%]" />
+                  <col class="w-[16%]" />
                 </colgroup>
                 <tbody>
                   <IgnoredRow
