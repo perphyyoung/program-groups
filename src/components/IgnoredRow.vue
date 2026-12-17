@@ -96,7 +96,14 @@ function onDragStart(event: DragEvent): void {
     </template>
 
     <template #icon>
-      <img v-if="iconUrl" :src="iconUrl" :alt="label" class="h-6 w-6 object-contain" />
+      <img
+        v-if="iconUrl"
+        :src="iconUrl"
+        :alt="label"
+        class="h-6 w-6 object-contain"
+        loading="lazy"
+        decoding="async"
+      />
       <span v-else class="text-xs font-semibold text-slate-300">{{ firstChar(name) }}</span>
     </template>
 

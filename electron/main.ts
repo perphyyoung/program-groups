@@ -158,10 +158,18 @@ function greenDirEntries(): GreenDirEntry[] {
   return greenRoots().map((dir) => ({ dir, count: countGreenAppsUnder(dir) }));
 }
 
+/** 图标文件 mtime 缓存：避免每次 loadLibrary 对每个应用同步 statSync */
+const iconVersionCache = new Map<string, number>();
+
 function iconUrl(appId: string, iconFile: string | null): string | null {
   if (!iconFile) return null;
+  const cached = iconVersionCache.get(iconFile);
+  if (cached !== undefined) {
+    return `pg-icon://icon/${encodeURIComponent(appId)}?v=${cached}`;
+  }
   try {
     const version = Math.trunc(statSync(join(dataRoot(), iconFile)).mtimeMs);
+    iconVersionCache.set(iconFile, version);
     return `pg-icon://icon/${encodeURIComponent(appId)}?v=${version}`;
   } catch {
     // 首次启动图标本就为空，缺文件是正常状态，不记日志
@@ -288,6 +296,10 @@ async function runScan(
       sender.send("scan:progress", progress);
     };
 
+    /* Store 扫描要起 PowerShell：先启动，与本地开始菜单 / 绿色扫描重叠执行 */
+    const storePromise: Promise<StoreScanResult> = sources.includes("store")
+      ? scanStoreApps(onProgress, { restoredIds: getIgnoreRestored() })
+      : Promise.resolve({ ok: false, apps: [], ignored: [] });
     const startResult: StartMenuScanResult = sources.includes("start")
       ? scanStartMenu(onProgress, getIgnoreRestored())
       : {
@@ -298,12 +310,10 @@ async function runScan(
           duplicate: 0,
           duplicateItems: [],
         };
-    const storeResult: StoreScanResult = sources.includes("store")
-      ? await scanStoreApps(onProgress, { restoredIds: getIgnoreRestored() })
-      : { ok: false, apps: [], ignored: [] };
     const greenResult = sources.includes("green")
       ? scanGreenDirs(greenRoots(), onProgress)
       : { apps: [], scanned: 0, readable: 0, truncated: 0 };
+    const storeResult: StoreScanResult = await storePromise;
     /* 同一 exe 已由开始菜单、Store 或数据库收录时跳过，保持原来源 */
     const knownIds = new Set([
       ...startResult.candidates.map((candidate) => candidate.id),
@@ -502,6 +512,8 @@ async function updateIcons(
       force: options.force,
     };
   } finally {
+    /* 图标文件可能新增或重建，清空 mtime 缓存，下次加载重新取版本 */
+    iconVersionCache.clear();
     iconUpdating = false;
   }
 }
@@ -827,6 +839,7 @@ ipcMain.handle("backup:applyImport", (_event, filePath: unknown) =>
       writeFileSync(dbPath, readZipEntry(zipPath, "pg.db"));
       const counts = restoreBackupData(dbPath);
       clearIconFiles();
+      iconVersionCache.clear();
       log.info(
         `[backup] import=${filePath} apps=${counts.apps} groups=${counts.groups} schema=${manifest.schemaVersion}`,
       );

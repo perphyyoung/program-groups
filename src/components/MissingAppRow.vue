@@ -52,6 +52,8 @@ function firstChar(name: string): string {
         :src="app.iconUrl"
         :alt="app.name"
         class="h-6 w-6 object-contain"
+        loading="lazy"
+        decoding="async"
         draggable="false"
       />
       <span v-else class="text-base font-semibold text-slate-300">{{ firstChar(app.name) }}</span>

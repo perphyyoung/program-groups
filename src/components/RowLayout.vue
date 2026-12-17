@@ -26,7 +26,7 @@ const rowSurface = computed(() => {
 const borderColor = computed(() => {
   if (props.dragging) return "border-indigo-400/40";
   if (props.selected) return "border-indigo-400/80";
-  return "border-white/5 hover:border-white/15";
+  return "border-white/5";
 });
 
 /** card = 圆角描边框；flat = 仅上分隔线 */
@@ -66,7 +66,7 @@ function onContextMenu(event: MouseEvent): void {
 
 <template>
   <tr
-    class="group min-h-12 text-left transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
+    class="group min-h-12 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
     :class="rowSurface"
     :aria-selected="selected"
     tabindex="-1"
