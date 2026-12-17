@@ -125,10 +125,9 @@ function onHandleDragStart(event: DragEvent): void {
         <input
           ref="noteInput"
           v-model="draft"
-          maxlength="10"
           placeholder="备注"
           :aria-label="`备注「${app.name}」`"
-          class="h-6 w-full min-w-0 max-w-[8.25rem] rounded border border-indigo-400/50 bg-white/5 px-1.5 text-xs text-slate-200 outline-none placeholder:text-slate-600 focus:border-indigo-400"
+          class="h-6 w-full min-w-0 rounded border border-indigo-400/50 bg-white/5 px-1.5 text-xs text-slate-200 outline-none placeholder:text-slate-600 focus:border-indigo-400"
           @keydown.enter="onNoteEnter"
           @keydown.esc.stop.prevent="cancel"
           @blur="commit"
@@ -139,7 +138,7 @@ function onHandleDragStart(event: DragEvent): void {
         <button
           v-if="note"
           type="button"
-          class="max-w-[10em] shrink-0 truncate text-left text-slate-400 transition hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
+          class="min-w-0 truncate text-left text-slate-400 transition hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
           :title="note"
           :aria-label="`编辑「${app.name}」的备注`"
           @click.stop="startEdit"
@@ -151,7 +150,7 @@ function onHandleDragStart(event: DragEvent): void {
         <button
           v-else
           type="button"
-          class="pointer-events-none max-w-[10em] shrink-0 truncate text-left text-slate-500 opacity-0 transition group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-slate-300 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
+          class="pointer-events-none min-w-0 truncate text-left text-slate-500 opacity-0 transition group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 hover:text-slate-300 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400 motion-reduce:transition-none"
           :aria-label="`添加「${app.name}」的备注`"
           @click.stop="startEdit"
           @dblclick.stop

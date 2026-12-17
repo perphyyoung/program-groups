@@ -569,9 +569,7 @@ function assertNoteKey(value: unknown): string {
 
 function assertNote(value: unknown): string {
   if (typeof value !== "string") throw new Error("备注无效");
-  const note = value.trim();
-  if (note.length > 10) throw new Error("备注最多 10 个字");
-  return note;
+  return value.trim();
 }
 
 function startMenuShortcutPath(value: unknown): { path: string } | { error: string } {

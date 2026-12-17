@@ -9,7 +9,6 @@ export const GROUPING_VERSION = 1;
 export const GROUPING_MAX_BYTES = 2 * 1024 * 1024;
 export const GROUPING_MAX_GROUPS = 500;
 export const GROUPING_MAX_ENTRIES = 5000;
-export const GROUPING_MAX_NOTE_LENGTH = 10;
 
 /** 文件里的应用引用：source + key 是匹配身份，name 只用于展示与缺失记录 */
 export interface GroupingAppRef {
@@ -217,9 +216,6 @@ export function parseGroupingFile(raw: string): GroupingFile {
       };
       const note = typeof noteRecord.note === "string" ? noteRecord.note.trim() : "";
       if (!note) continue;
-      if (note.length > GROUPING_MAX_NOTE_LENGTH) {
-        throw new Error(`第 ${index + 1} 条备注超过 ${GROUPING_MAX_NOTE_LENGTH} 个字`);
-      }
       if (noteRecord.kind === "app") {
         const ref = normalizeRef(
           { source: noteRecord.source, key: noteRecord.key },

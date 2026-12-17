@@ -186,21 +186,23 @@ describe("parseGroupingFile", () => {
     ]);
   });
 
-  it("备注超过 10 个字时拒绝", () => {
-    expect(() =>
-      parseGroupingFile(
-        fileText({
-          notes: [
-            {
-              kind: "app",
-              source: "start",
-              key: "C:\\Apps\\A.exe",
-              note: "一二三四五六七八九十一",
-            },
-          ],
-        }),
-      ),
-    ).toThrow("超过 10 个字");
+  it("备注不限字数，长备注原样解析", () => {
+    const longNote = "这是一条超过十个字的备注";
+    const file = parseGroupingFile(
+      fileText({
+        notes: [
+          {
+            kind: "app",
+            source: "start",
+            key: "C:\\Apps\\A.exe",
+            note: longNote,
+          },
+        ],
+      }),
+    );
+    expect(file.notes).toEqual([
+      { kind: "app", source: "start", key: "c:\\apps\\a.exe", note: longNote },
+    ]);
   });
 
   it("notes 缺失表示不管理备注，空备注跳过", () => {
