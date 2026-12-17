@@ -64,12 +64,6 @@ function firstChar(name: string): string {
       </span>
     </template>
 
-    <template #context>
-      <span class="block truncate text-xs text-slate-500" :title="pathText">
-        {{ pathText }}
-      </span>
-    </template>
-
     <template #date>
       <span
         v-if="dateLabel"

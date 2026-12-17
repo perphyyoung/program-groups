@@ -49,12 +49,6 @@ const pathText = computed(() => props.app.exePath || props.app.launchPath);
       </span>
     </template>
 
-    <template #context>
-      <span class="block truncate text-xs text-slate-500" :title="pathText">
-        {{ pathText }}
-      </span>
-    </template>
-
     <template #date>
       <span class="block truncate text-xs tabular-nums text-slate-500" :title="changedAt">
         {{ dateLabel }}

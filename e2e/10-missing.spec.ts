@@ -52,8 +52,11 @@ test("缺失应用列表与来源筛选", async () => {
     await missingNav.click();
     await expect(page.getByRole("heading", { name: "缺失应用", exact: true })).toBeVisible();
     await expect(page.getByText("共 4 个缺失应用", { exact: true })).toBeVisible();
-    /* 列表显示 exe 路径（批量 helper 生成 apps\fake-N.exe）；数据库存规范化小写路径，用锚定正则忽略大小写 */
-    await expect(page.getByText(/apps\\fake-1\.exe$/iu)).toBeVisible();
+    /* exe 路径不占列，放整行 title（批量 helper 生成 apps\fake-N.exe）；数据库存规范化小写路径，用忽略大小写匹配 */
+    await expect(page.getByRole("row", { name: "缺失甲", exact: true })).toHaveAttribute(
+      "title",
+      /apps\\fake-1\.exe/iu,
+    );
 
     /* 来源筛选：green 单独一类，计数随筛选变化 */
     await page.getByRole("button", { name: "green 1", exact: true }).click();
