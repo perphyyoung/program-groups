@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
+import { version } from "../package.json";
 import AccordionSection from "./components/AccordionSection.vue";
 import AppRow from "./components/AppRow.vue";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
@@ -1309,9 +1310,15 @@ onBeforeUnmount(() => {
 
       <main class="relative flex min-w-0 flex-1 flex-col">
         <header
-          class="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-white/10 px-5 py-2.5"
+          class="relative flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-white/10 px-5 py-2.5"
         >
           <h1 class="shrink-0 text-base font-semibold text-slate-100">{{ currentTitle }}</h1>
+          <span
+            v-if="scope.kind === 'settings'"
+            class="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-xs tabular-nums text-slate-500"
+          >
+            Program Groups v{{ version }}
+          </span>
           <div
             v-if="scope.kind === 'recent'"
             class="flex items-center gap-1.5 text-xs text-slate-400"

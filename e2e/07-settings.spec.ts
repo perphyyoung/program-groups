@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { version } from "../package.json";
 import { launchApp, makeWorkdir } from "./e2e-helper";
 import { expect, test } from "./fixtures";
 
@@ -10,6 +11,7 @@ test("设置页按需更新图标缓存，支持全量重建", async ({ slot }) 
   await expect(page.getByRole("row", { name: "测试应用", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "设置", exact: true }).click();
   await expect(page.getByRole("heading", { name: "图标缓存", exact: true })).toBeVisible();
+  await expect(page.getByText(`Program Groups v${version}`, { exact: true })).toBeVisible();
   /* 来源不再由用户选择：右上角只有全量重建复选框 */
   const full = page.getByRole("checkbox", { name: "全量重建", exact: true });
   await expect(full).not.toBeChecked();
