@@ -47,6 +47,12 @@ test("应用行右键菜单提供启动与两项路径定位", async ({ slot }) 
   await expect(page.getByText("已选 1 项", { exact: true })).toBeVisible();
   await page.keyboard.press("Space");
   await expect(page.getByText("已选 1 项", { exact: true })).toHaveCount(0);
+
+  /* 单击选中，再次单击取消选中 */
+  await appRow.click();
+  await expect(page.getByText("已选 1 项", { exact: true })).toBeVisible();
+  await appRow.click();
+  await expect(page.getByText("已选 1 项", { exact: true })).toHaveCount(0);
 });
 
 test("Store 自动忽略行右键菜单：路径项置灰", async () => {

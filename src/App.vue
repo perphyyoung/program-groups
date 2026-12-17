@@ -1103,6 +1103,10 @@ function onSelect(app: AppEntry, event: MouseEvent, list: AppEntry[] = filteredA
     if (next.has(app.id)) next.delete(app.id);
     else next.add(app.id);
     lastSelectedIndex.value = index;
+  } else if (next.has(app.id)) {
+    /* 再次点击已选中行：取消该行选中 */
+    next.delete(app.id);
+    lastSelectedIndex.value = index;
   } else {
     next.clear();
     next.add(app.id);
