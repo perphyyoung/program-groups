@@ -7,7 +7,6 @@ import FilterChip from "./components/FilterChip.vue";
 import GroupDialog from "./components/GroupDialog.vue";
 import IgnoredRow from "./components/IgnoredRow.vue";
 import MissingAppRow from "./components/MissingAppRow.vue";
-import RecentChangeRow from "./components/RecentChangeRow.vue";
 import RowHeader from "./components/RowHeader.vue";
 import AppSidebar from "./components/AppSidebar.vue";
 import AppToast from "./components/AppToast.vue";
@@ -1629,13 +1628,34 @@ onBeforeUnmount(() => {
                     <col />
                   </colgroup>
                   <tbody>
-                    <RecentChangeRow
+                    <AppRow
                       v-for="app in recentFiltered.restored"
                       :key="app.id"
                       :app="app"
+                      :date="app.statusChangedAt || app.firstSeenAt"
+                      :selected="selected.has(app.id)"
+                      :dragging="dragIds.includes(app.id)"
+                      :note="appNote(app.id)"
+                      :group-names="groupNamesOf(app)"
+                      @select="onSelect(app, $event, recentFiltered.restored)"
+                      @toggle="toggleSelect(app, recentFiltered.restored)"
                       @run="launch(app)"
                       @contextmenu="openRowMenu($event, appMenuSpec(app))"
-                    />
+                      @dragstart="onDragStart(app, $event)"
+                      @dragend="onDragEnd"
+                      @save-note="saveAppNote(app.id, $event)"
+                    >
+                      <template #actions>
+                        <button
+                          type="button"
+                          class="h-8 shrink-0 rounded-lg border border-white/10 px-2.5 text-xs text-slate-400 transition hover:border-white/20 hover:bg-white/10 hover:text-slate-200"
+                          :aria-label="`手动忽略「${app.name}」`"
+                          @click.stop="manualIgnore(app)"
+                        >
+                          忽略
+                        </button>
+                      </template>
+                    </AppRow>
                   </tbody>
                 </table>
               </section>

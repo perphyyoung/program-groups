@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef } from "vue";
+import { computed, useTemplateRef } from "vue";
 import type { RowContextRequest } from "../lib/row-menu";
 import type { AppEntry } from "../lib/types";
 import { formatChangeDate } from "../lib/recent-changes";
@@ -14,6 +14,8 @@ const props = defineProps<{
   groupNames: string[];
   note?: string;
   variant?: "card" | "flat";
+  /** 覆盖日期列的 ISO 时间；不传显示 first_seen_at */
+  date?: string;
 }>();
 
 const emit = defineEmits<{
@@ -44,6 +46,8 @@ const {
 function firstChar(name: string): string {
   return name.trim().charAt(0).toUpperCase() || "?";
 }
+
+const dateIso = computed(() => props.date ?? props.app.firstSeenAt);
 
 function onHandleDragStart(event: DragEvent): void {
   const handle = event.currentTarget;
@@ -159,8 +163,8 @@ function onHandleDragStart(event: DragEvent): void {
     </template>
 
     <template #date>
-      <span class="block truncate text-xs tabular-nums text-slate-500" :title="app.firstSeenAt">
-        {{ formatChangeDate(app.firstSeenAt) }}
+      <span class="block truncate text-xs tabular-nums text-slate-500" :title="dateIso">
+        {{ formatChangeDate(dateIso) }}
       </span>
     </template>
 
